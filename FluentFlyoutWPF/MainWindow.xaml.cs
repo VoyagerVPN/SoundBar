@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using FluentFlyout.Classes;
+using FluentFlyout.Classes.Media;
 using FluentFlyout.Classes.Settings;
 using FluentFlyout.Classes.Utils;
 using FluentFlyout.Controls;
@@ -73,6 +74,7 @@ public partial class MainWindow : MicaWindow
     internal TaskbarWindow? taskbarWindow;
 
     private VolumeMixerWindow? volumeMixerWindow;
+    private readonly MediaCommandRouter _mediaCommandRouter = new(new WindowsSystemMediaKeySender());
 
     private readonly DispatcherTimer _displayRefreshTimer;
     private string _pendingDisplayRefreshReason = "Unknown";
@@ -339,23 +341,38 @@ public partial class MainWindow : MicaWindow
 
     public async Task<bool> TrySkipPreviousAsync()
     {
-        var focusedSession = GetActiveMediaSession();
-        if (focusedSession == null) return false;
-        return await focusedSession.ControlSession.TrySkipPreviousAsync();
+        return await ExecuteTargetedMediaCommandAsync(async session => await session.ControlSession.TrySkipPreviousAsync())
+            == MediaCommandResult.LiveSession;
     }
 
     public async Task<bool> TryTogglePlayPauseAsync()
     {
-        var focusedSession = GetActiveMediaSession();
-        if (focusedSession == null) return false;
-        return await focusedSession.ControlSession.TryTogglePlayPauseAsync();
+        return await ExecuteTargetedMediaCommandAsync(async session => await session.ControlSession.TryTogglePlayPauseAsync())
+            == MediaCommandResult.LiveSession;
     }
 
     public async Task<bool> TrySkipNextAsync()
     {
-        var focusedSession = GetActiveMediaSession();
-        if (focusedSession == null) return false;
-        return await focusedSession.ControlSession.TrySkipNextAsync();
+        return await ExecuteTargetedMediaCommandAsync(async session => await session.ControlSession.TrySkipNextAsync())
+            == MediaCommandResult.LiveSession;
+    }
+
+    private Task<MediaCommandResult> ExecuteTargetedMediaCommandAsync(Func<MediaSession, Task<bool>> command)
+    {
+        var sessions = GetSwitchableSessions();
+        string? pinnedId = string.IsNullOrWhiteSpace(SettingsManager.Current.PinnedSessionId)
+            ? null
+            : SettingsManager.Current.PinnedSessionId;
+        string? focusedId = GetActiveMediaSession()?.Id;
+        string? playingId = sessions.FirstOrDefault(s =>
+            s.ControlSession?.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)?.Id;
+
+        var targets = sessions
+            .Where(s => !string.IsNullOrWhiteSpace(s.Id) && s.ControlSession != null)
+            .Select(s => new MediaCommandTarget(s.Id, () => command(s)))
+            .ToList();
+
+        return _mediaCommandRouter.ExecuteTargetedAsync(targets, pinnedId, focusedId, playingId);
     }
 
     public async Task<bool> TryOpenMediaPlayerAsync()
@@ -751,6 +768,14 @@ public partial class MainWindow : MicaWindow
 #endif     
         pauseOtherMediaSessionsIfNeeded(mediaSession);
 
+        if (IsSessionAllowed(mediaSession)
+            && !string.IsNullOrWhiteSpace(mediaSession.Id)
+            && (playbackInfo?.PlaybackStatus ?? mediaSession.ControlSession?.GetPlaybackInfo()?.PlaybackStatus)
+                == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+        {
+            _mediaCommandRouter.ObservePlayingSession(mediaSession.Id);
+        }
+
         var focusedSession = GetActiveMediaSession();
         if (focusedSession == null)
         {
@@ -826,6 +851,14 @@ public partial class MainWindow : MicaWindow
         UpdateTaskbarPlaybackProgress(currentActiveSession);
 
         pauseOtherMediaSessionsIfNeeded(mediaSession);
+
+        if (IsSessionAllowed(mediaSession)
+            && !string.IsNullOrWhiteSpace(mediaSession.Id)
+            && (playbackInfo?.PlaybackStatus ?? mediaSession.ControlSession?.GetPlaybackInfo()?.PlaybackStatus)
+                == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+        {
+            _mediaCommandRouter.ObservePlayingSession(mediaSession.Id);
+        }
 
         if (IsVisible)
         {
@@ -978,7 +1011,18 @@ public partial class MainWindow : MicaWindow
 
         UpdateUI(activeSession);
         if (_seekBarEnabled)
-            HandlePlayBackState(activeSession.ControlSession.GetPlaybackInfo().PlaybackStatus);
+        {
+            var playbackStatus = activeSession.ControlSession.GetPlaybackInfo().PlaybackStatus;
+            var timeline = activeSession.ControlSession.GetTimelineProperties();
+            if (timeline.EndTime > TimeSpan.Zero)
+            {
+                var position = timeline.Position;
+                if (playbackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing && timeline.LastUpdatedTime != default)
+                    position += DateTimeOffset.Now - timeline.LastUpdatedTime;
+                UpdateSeekbarCurrentDuration(TimeSpan.FromTicks(Math.Clamp(position.Ticks, 0, timeline.EndTime.Ticks)));
+            }
+            HandlePlayBackState(playbackStatus);
+        }
 
         if (_isHiding == true)
         {
