@@ -87,6 +87,9 @@ internal sealed class PanoPendingScrobbleReader : IPanoPendingScrobbleReader
                 "$failedAfter",
                 scrobbleAttempt.Timestamp.Subtract(TimestampTolerance).ToUnixTimeMilliseconds());
 
+            if (string.IsNullOrWhiteSpace(scrobbleAttempt.Track))
+                return PanoPendingReadResult.NotPending;
+
             string normalizedAttempt = PanoLogTailReader.NormalizeTrack(scrobbleAttempt.Track);
             using SqliteDataReader reader = command.ExecuteReader();
             while (reader.Read())

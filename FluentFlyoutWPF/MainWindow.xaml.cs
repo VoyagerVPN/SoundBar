@@ -108,7 +108,7 @@ public partial class MainWindow : MicaWindow
             {
                 try
                 {
-                    using (EventWaitHandle settingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "FluentFlyout_OpenSettings"))
+                    using (EventWaitHandle settingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "SoundBar_OpenSettings"))
                     {
                         settingsEvent.Set();
                     }
@@ -122,14 +122,14 @@ public partial class MainWindow : MicaWindow
             Environment.Exit(0);
         }
 
-        Logger.Info("Starting FluentFlyout MainWindow");
+        Logger.Info("Starting SoundBar MainWindow");
 
         // in the existing instance, listen for the signal to open settings
         Task.Run(() =>
         {
             try
             {
-                using (EventWaitHandle settingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "FluentFlyout_OpenSettings"))
+                using (EventWaitHandle settingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "SoundBar_OpenSettings"))
                 {
                     while (true)
                     {
@@ -162,7 +162,7 @@ public partial class MainWindow : MicaWindow
             RegistryKey? key = Registry.CurrentUser.OpenSubKey("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", true);
             string? executablePath = Environment.ProcessPath;
             if (key != null && executablePath != null)
-                key.SetValue("FluentFlyout", executablePath);
+                key.SetValue("SoundBar", executablePath);
         }
 
         // display tray icon if enabled
@@ -712,24 +712,6 @@ public partial class MainWindow : MicaWindow
             playbackInfo.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing);
     }
 
-    public void reportBug(object? sender, EventArgs e)
-    {
-        Process.Start(new ProcessStartInfo
-        {
-            FileName = "https://github.com/unchihugo/FluentFlyout/issues/new/choose",
-            UseShellExecute = true
-        });
-    }
-
-    private void openRepository(object? sender, EventArgs e)
-    {
-        Process.Start(new ProcessStartInfo
-        {
-            FileName = "https://github.com/unchihugo/FluentFlyout",
-            UseShellExecute = true
-        });
-    }
-
     public void openLogsFolder(object? sender, EventArgs e)
     {
         try
@@ -825,13 +807,8 @@ public partial class MainWindow : MicaWindow
 
         string check = songInfo.Title + songInfo.Artist + playbackInfo.PlaybackStatus;
         int checkThumbnail = BitmapHelper.GetStableThumbnailHash(songInfo.Thumbnail);
-        bool onlyThumbnailChanged = false;
-        if (previousMediaProperty == check)
-        {
-            onlyThumbnailChanged = true;
-            if (previousMediaPropertyThumbnail == checkThumbnail)
-                return; // prevent multiple calls for the same song info
-        }
+        if (previousMediaProperty == check && previousMediaPropertyThumbnail == checkThumbnail)
+            return; // prevent multiple calls for the same song info
 
         previousMediaProperty = check;
         previousMediaPropertyThumbnail = checkThumbnail;
@@ -919,7 +896,7 @@ public partial class MainWindow : MicaWindow
         using ProcessModule? curModule = curProcess.MainModule;
         if (curModule == null)
         {
-            Logger.Warn("Failed to set keyboard hook - FluentFlyout will now rely on WndProc only");
+            Logger.Warn("Failed to set keyboard hook - SoundBar will now rely on WndProc only");
             return IntPtr.Zero;
         }
         return SetWindowsHookEx(WH_KEYBOARD_LL, proc, GetModuleHandle(curModule.ModuleName), 0);
@@ -1873,9 +1850,6 @@ public partial class MainWindow : MicaWindow
         {
             Logger.Error(ex, "Failed to initialize tray icon");
         }
-
-        SettingsManager.Current.IsPremiumUnlocked = true;
-        SettingsManager.Current.IsStoreVersion = false;
 
         BitmapHelper.GetDominantColors(1);
         volumeMixerWindow = new VolumeMixerWindow();

@@ -152,43 +152,6 @@ public partial class UserSettings : ObservableObject
     }
 
     /// <summary>
-    /// Enable the 'Next Up' flyout (experimental)
-    /// </summary>
-    [ObservableProperty]
-    public partial bool NextUpEnabled { get; set; }
-
-    /// <summary>
-    /// 'Next Up' flyout display duration (milliseconds)
-    /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NextUpDurationText))]
-    public partial int NextUpDuration { get; set; }
-
-    [XmlIgnore]
-    public string NextUpDurationText
-    {
-        get => NextUpDuration.ToString();
-        set
-        {
-            if (int.TryParse(value, out var result))
-            {
-                NextUpDuration = result switch
-                {
-                    > 10000 => 10000,
-                    < 0 => 0,
-                    _ => result
-                };
-            }
-            else
-            {
-                NextUpDuration = 2000;
-            }
-
-            OnPropertyChanged();
-        }
-    }
-
-    /// <summary>
     /// Tray icon left-click behavior
     /// </summary>
     [ObservableProperty]
@@ -206,59 +169,6 @@ public partial class UserSettings : ObservableObject
     /// </summary>
     [ObservableProperty]
     public partial int FlyoutAnimationEasingStyle { get; set; }
-
-    /// <summary>
-    /// Enable lock keys flyout (shows Caps/Num/Scroll status)
-    /// </summary>
-    [ObservableProperty]
-    public partial bool LockKeysEnabled { get; set; }
-
-    [ObservableProperty]
-    public partial bool LockKeysCapsEnabled { get; set; }
-
-    [ObservableProperty]
-    public partial bool LockKeysNumEnabled { get; set; }
-
-    [ObservableProperty]
-    public partial bool LockKeysScrollEnabled { get; set; }
-
-    /// <summary>
-    /// Lock keys flyout position on screen. 0 = Default (bottom center), 1-6 = same order as Position (0-5)
-    /// </summary>
-    [ObservableProperty]
-    public partial int LockKeysPosition { get; set; }
-
-    /// <summary>
-    /// Lock keys flyout display duration (milliseconds)
-    /// </summary>
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LockKeysDurationText))]
-    public partial int LockKeysDuration { get; set; }
-
-    [XmlIgnore]
-    public string LockKeysDurationText
-    {
-        get => LockKeysDuration.ToString();
-        set
-        {
-            if (int.TryParse(value, out var result))
-            {
-                LockKeysDuration = result switch
-                {
-                    > 10000 => 10000,
-                    < 0 => 0,
-                    _ => result
-                };
-            }
-            else
-            {
-                LockKeysDuration = 2000;
-            }
-
-            OnPropertyChanged();
-        }
-    }
 
     /// <summary>
     /// App theme. 0 for default, 1 for light, 2 for dark.
@@ -298,18 +208,6 @@ public partial class UserSettings : ObservableObject
     public partial bool DisableIfFullscreen { get; set; }
 
     /// <summary>
-    /// Use bold symbol and font in the lock keys flyout
-    /// </summary>
-    [ObservableProperty]
-    [XmlElement(ElementName = "LockKeysBoldUI")]
-    public partial bool LockKeysBoldUi { get; set; }
-
-    /// Selects which monitor to use for the lock keys flyout when multiple monitors are in use.
-    /// 0 = Default behavior, 1 = Monitor containing the focused window, 2 = Monitor containing the cursor.
-    [ObservableProperty]
-    public partial int LockKeysMonitorPreference { get; set; }
-
-    /// <summary>
     /// Determines if the user has updated to a new version
     /// </summary>
     [ObservableProperty]
@@ -320,18 +218,6 @@ public partial class UserSettings : ObservableObject
     /// </summary>
     [ObservableProperty]
     public partial string LastViewedChangelogVersion { get; set; }
-
-    /// <summary>
-    /// True once settings were opened while premium was owned (arms the review prompt for the next open)
-    /// </summary>
-    [ObservableProperty]
-    public partial bool ReviewPromptArmed { get; set; }
-
-    /// <summary>
-    /// True once the review prompt has been answered or dismissed; never shown again
-    /// </summary>
-    [ObservableProperty]
-    public partial bool ReviewPromptShown { get; set; }
 
     /// <summary>
     /// Show seekbar if the player supports it
@@ -349,18 +235,6 @@ public partial class UserSettings : ObservableObject
     public partial string PinnedSessionId { get; set; }
 
     /// <summary>
-    /// Enable subtle animations for the lock keys flyout indicator
-    /// </summary>
-    [ObservableProperty]
-    public partial bool LockKeysAnimated { get; set; }
-
-    /// <summary>
-    /// Show LockKeys flyout when the Insert key is pressed
-    /// </summary>
-    [ObservableProperty]
-    public partial bool LockKeysInsertEnabled { get; set; }
-
-    /// <summary>
     /// Preset for media flyout background blur styles
     /// </summary>
     [ObservableProperty]
@@ -371,18 +245,6 @@ public partial class UserSettings : ObservableObject
     /// </summary>
     [ObservableProperty]
     public partial bool MediaFlyoutAcrylicWindowEnabled { get; set; }
-
-    /// <summary>
-    /// Enable acrylic blur effect on the Next Up window
-    /// </summary>
-    [ObservableProperty]
-    public partial bool NextUpAcrylicWindowEnabled { get; set; }
-
-    /// <summary>
-    /// Enable acrylic blur effect on the Lock Keys window
-    /// </summary>
-    [ObservableProperty]
-    public partial bool LockKeysAcrylicWindowEnabled { get; set; }
 
     [ObservableProperty]
     public partial bool VolumeMixerAcrylicWindowEnabled { get; set; }
@@ -579,13 +441,6 @@ public partial class UserSettings : ObservableObject
     }
 
     /// <summary>
-    /// Gets or sets a value indicating whether the taskbar visualizer is enabled.
-    /// </summary>
-    /// <remarks>For now, this requires Premium and Taskbar Widget to be enabled.</remarks>
-    [ObservableProperty]
-    public partial bool TaskbarVisualizerEnabled { get; set; }
-
-    /// <summary>
     /// Returns whether app filtering is enabled or disabled.
     /// </summary>
     [ObservableProperty]
@@ -608,55 +463,6 @@ public partial class UserSettings : ObservableObject
     /// </summary>
     [ObservableProperty]
     public partial ObservableCollection<string> BlockedApps { get; set; }
-
-    /// <summary>
-    /// Position of the visualizer, where 0 and 1 are to the left or right of the widget.
-    /// </summary>
-    [ObservableProperty]
-    public partial int TaskbarVisualizerPosition { get; set; }
-
-    /// <summary>
-    /// Whether the visualizer is clickable to open the visualizer settings page.
-    /// </summary>
-    [ObservableProperty]
-    public partial bool TaskbarVisualizerClickable { get; set; }
-
-    /// <summary>
-    /// Indicates whether the visualizer has content to display, and is not persisted since it's only relevant at runtime.
-    /// </summary>
-    [XmlIgnore]
-    [ObservableProperty]
-    public partial bool TaskbarVisualizerHasContent { get; set; }
-
-    /// <summary>
-    /// The number of visualizer bars to display.
-    /// </summary>
-    [ObservableProperty]
-    public partial int TaskbarVisualizerBarCount { get; set; }
-
-    /// <summary>
-    /// Whether the visualizer should be symmetrical/mirrored.
-    /// </summary>
-    [ObservableProperty]
-    public partial bool TaskbarVisualizerCenteredBars { get; set; }
-
-    /// <summary>
-    /// Gets or sets whether a bar baseline is shown.
-    /// </summary>
-    [ObservableProperty]
-    public partial bool TaskbarVisualizerBaseline { get; set; }
-
-    /// <summary>
-    /// Gets or sets the audio sensitivity for the taskbar visualizer from 1 to 3, where 2 is the default.
-    /// </summary>
-    [ObservableProperty]
-    public partial int TaskbarVisualizerAudioSensitivity { get; set; }
-
-    /// <summary>
-    /// Autohide taskbar. Only does something if TaskbarVisualizerBaseline is enabled (doesn't autohide by default).
-    /// </summary>
-    [ObservableProperty]
-    public partial bool TaskbarVisualizerBaselineAutoHide { get; set; }
 
     [ObservableProperty]
     public partial bool VolumeControlEnabled { get; set; }
@@ -702,41 +508,6 @@ public partial class UserSettings : ObservableObject
     public partial bool VolumeMixerHighlightActiveApps { get; set; }
 
     /// <summary>
-    /// The audio peak level for the taskbar visualizer from 1 to 3.
-    /// This is used to calibrate the visualizer bar height to the audio output.
-    /// </summary>
-    [ObservableProperty]
-    public partial int TaskbarVisualizerAudioPeakLevel { get; set; }
-
-    /// <summary>
-    /// Gets whether premium features are unlocked (runtime only, not persisted)
-    /// </summary>
-    [XmlIgnore]
-    [NotifyPropertyChangedFor(nameof(IsPremiumUnlockedBannerOpen))]
-    [ObservableProperty]
-    public partial bool IsPremiumUnlocked { get; set; }
-
-    /// <summary>
-    /// Gets or sets whether the premium unlocked banner has been closed.
-    /// </summary>
-    [NotifyPropertyChangedFor(nameof(IsPremiumUnlockedBannerOpen))]
-    [ObservableProperty]
-    public partial bool PremiumUnlockedBannerClosedOnce { get; set; }
-
-    [XmlIgnore]
-    public bool IsPremiumUnlockedBannerOpen
-    {
-        get => IsStoreVersion && IsPremiumUnlocked && !PremiumUnlockedBannerClosedOnce;
-        set
-        {
-            if (!value && IsStoreVersion && IsPremiumUnlocked)
-            {
-                PremiumUnlockedBannerClosedOnce = true;
-            }
-        }
-    }
-
-    /// <summary>
     /// Gets or sets the opacity level of the acrylic blur effect.
     /// </summary>
     [ObservableProperty]
@@ -746,47 +517,10 @@ public partial class UserSettings : ObservableObject
     public partial bool UseAlbumArtAsAccentColor { get; set; }
 
     /// <summary>
-    /// Gets whether this is a Store version. Once false, always false (only if last known version was not null).
-    /// </summary>
-    [NotifyPropertyChangedFor(nameof(IsPremiumUnlockedBannerOpen))]
-    [ObservableProperty]
-    public partial bool IsStoreVersion { get; set; }
-
-    [XmlIgnore]
-    [ObservableProperty]
-    public partial string PremiumPrice { get; set; }
-
-    [XmlIgnore]
-    [ObservableProperty]
-    public partial string PremiumPurchaseAction { get; set; }
-
-    /// <summary>
-    /// Last time the program has sent an update notification in Unix seconds.
-    /// </summary>
-    [ObservableProperty]
-    public partial long LastUpdateNotificationUnixSeconds { get; set; }
-
-    /// <summary>
-    /// Determines whether user will get Windows notifications when a new update is available.
-    /// </summary>
-    [ObservableProperty]
-    public partial bool ShowUpdateNotifications { get; set; }
-
-    /// <summary>
     /// Determines whether to use the legacy method for calculating taskbar width for widget positioning for compatibility with other taskbar mods
     /// </summary>
     [ObservableProperty]
     public partial bool LegacyTaskbarWidthEnabled { get; set; }
-
-    [ObservableProperty]
-    public partial Guid Uuid { get; set; }
-
-    [XmlIgnore]
-    [ObservableProperty]
-    public partial Guid SessionId { get; set; } = Guid.NewGuid();
-
-    [ObservableProperty]
-    public partial bool AnonymousTelemetryAllowed { get; set; }
 
     [XmlIgnore]
     private bool _initializing = true;
@@ -807,8 +541,6 @@ public partial class UserSettings : ObservableObject
         ShuffleEnabled = false;
         Startup = true;
         Duration = 3000;
-        NextUpEnabled = false;
-        NextUpDuration = 2000;
         NIconLeftClick = 0;
         CenterTitleArtist = false;
         SettingsWindowWidth = 900;
@@ -817,11 +549,6 @@ public partial class UserSettings : ObservableObject
         SettingsWindowTop = double.NaN;
         SettingsWindowState = WindowState.Normal;
         FlyoutAnimationEasingStyle = 2;
-        LockKeysEnabled = true;
-        LockKeysCapsEnabled = true;
-        LockKeysNumEnabled = true;
-        LockKeysScrollEnabled = true;
-        LockKeysDuration = 2000;
         AppTheme = 0;
         MediaFlyoutEnabled = true;
         MediaFlyoutAlwaysDisplay = false;
@@ -829,22 +556,16 @@ public partial class UserSettings : ObservableObject
         NIconSymbol = false;
         NIconHide = false;
         DisableIfFullscreen = true;
-        LockKeysBoldUi = false;
-        LockKeysMonitorPreference = 0;
         LastKnownVersion = string.Empty;
         LastViewedChangelogVersion = string.Empty;
         SeekbarEnabled = false;
         PauseOtherSessionsEnabled = false;
         PinnedSessionId = string.Empty;
-        LockKeysAnimated = true;
-        LockKeysInsertEnabled = true;
         MediaFlyoutBackgroundBlur = 0;
         AppLanguage = "system";
         FlowDirection = FlowDirection.LeftToRight;
         FontFamily = "Segoe UI Variable, Microsoft YaHei UI, Yu Gothic UI";
         MediaFlyoutAcrylicWindowEnabled = true;
-        NextUpAcrylicWindowEnabled = true;
-        LockKeysAcrylicWindowEnabled = true;
         VolumeMixerAcrylicWindowEnabled = true;
         TaskbarWidgetEnabled = false;
         TaskbarWidgetSelectedMonitor = 0;
@@ -864,17 +585,8 @@ public partial class UserSettings : ObservableObject
         TaskbarWidgetScrollVolumeMode = 1;
         TaskbarWidgetScrollingTextSpeed = 20;
         TaskbarWidgetScrollingTextLoopForever = false;
-        TaskbarVisualizerEnabled = false;
         AppFilteringEnabled = false;
         AppFilteringMode = 0;
-        TaskbarVisualizerPosition = 1;
-        TaskbarVisualizerClickable = true;
-        TaskbarVisualizerBarCount = 10;
-        TaskbarVisualizerCenteredBars = false;
-        TaskbarVisualizerBaseline = false;
-        TaskbarVisualizerAudioSensitivity = 2;
-        TaskbarVisualizerAudioPeakLevel = 3;
-        TaskbarVisualizerBaselineAutoHide = false;
         VolumeControlEnabled = false;
         VolumeFlyoutShortcutEnabled = true;
         VolumeControlAboveMediaFlyout = false;
@@ -883,11 +595,7 @@ public partial class UserSettings : ObservableObject
         VolumeMixerHighlightActiveApps = false;
         AcrylicBlurOpacity = 175;
         UseAlbumArtAsAccentColor = false;
-        LastUpdateNotificationUnixSeconds = 0;
-        ShowUpdateNotifications = true;
         LegacyTaskbarWidthEnabled = false;
-        Uuid = Guid.NewGuid();
-        AnonymousTelemetryAllowed = true;
         AllowedApps = [];
         BlockedApps = [];
 
@@ -988,15 +696,6 @@ public partial class UserSettings : ObservableObject
     partial void OnTaskbarWidgetEnabledChanged(bool oldValue, bool newValue)
     {
         if (oldValue == newValue || _initializing) return;
-
-        // Check premium status before allowing widget to be enabled
-        if (newValue && !SettingsManager.Current.IsPremiumUnlocked)
-        {
-            // Revert the change if premium is not unlocked
-            TaskbarWidgetEnabled = false;
-            return;
-        }
-
         UpdateTaskbar();
     }
 
@@ -1069,12 +768,6 @@ public partial class UserSettings : ObservableObject
         UpdateTaskbar();
     }
 
-    partial void OnTaskbarVisualizerPositionChanged(int oldValue, int newValue)
-    {
-        if (oldValue == newValue || _initializing) return;
-        UpdateTaskbar();
-    }
-
     partial void OnLegacyTaskbarWidthEnabledChanged(bool oldValue, bool newValue)
     {
         if (oldValue == newValue || _initializing) return;
@@ -1113,11 +806,6 @@ public partial class UserSettings : ObservableObject
         widget.Dispatcher.Invoke(widget.UpdateMarquees);
     }
 
-    partial void OnTaskbarVisualizerEnabledChanged(bool oldValue, bool newValue) { }
-    partial void OnTaskbarVisualizerBarCountChanged(int oldValue, int newValue) { }
-    partial void OnTaskbarVisualizerBaselineChanged(bool oldValue, bool newValue) { }
-    partial void OnTaskbarVisualizerBaselineAutoHideChanged(bool oldValue, bool newValue) { }
-
     partial void OnUseAlbumArtAsAccentColorChanged(bool oldValue, bool newValue)
     {
         if (oldValue == newValue || _initializing) return;
@@ -1140,18 +828,6 @@ public partial class UserSettings : ObservableObject
 
         MainWindow mainWindow = (MainWindow)Application.Current.MainWindow;
         mainWindow?.RefreshFilteredMedia();
-    }
-
-    partial void OnVolumeMixerHighlightActiveAppsChanged(bool oldValue, bool newValue)
-    {
-        if (oldValue == newValue || _initializing) return;
-
-        // Check premium status before allowing highlight to be enabled
-        if (newValue && !SettingsManager.Current.IsPremiumUnlocked)
-        {
-            VolumeMixerHighlightActiveApps = false;
-            return;
-        }
     }
 
     partial void OnVolumeControlEnabledChanged(bool oldValue, bool newValue)
@@ -1209,7 +885,7 @@ public partial class UserSettings : ObservableObject
         (Application.Current?.MainWindow as MainWindow)?.OnPanoSettingsChanged();
     }
 
-    partial void OnPanoExecutablePathChanged(string oldValue, string newValue)
+    partial void OnPanoExecutablePathChanged(string? oldValue, string newValue)
     {
         if (oldValue == newValue || _initializing) return;
         (Application.Current?.MainWindow as MainWindow)?.OnPanoExecutablePathChanged();

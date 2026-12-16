@@ -34,7 +34,7 @@ public partial class SystemPage : Page
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
             if (key == null) return;
-            const string appName = "FluentFlyout";
+            const string appName = "SoundBar";
             var executablePath = Environment.ProcessPath;
 
             if (enable)
@@ -77,7 +77,7 @@ public partial class SystemPage : Page
 
     private void ToggleSwitch_Click(object sender, RoutedEventArgs e)
     {
-        bool isChecked = (bool)NIconHideSwitch.IsChecked;
+        bool isChecked = NIconHideSwitch.IsChecked == true;
 
         MainWindow mainWindow = (MainWindow)Application.Current.MainWindow;
 
@@ -104,7 +104,7 @@ public partial class SystemPage : Page
     {
         var saveFileDialog = new Microsoft.Win32.SaveFileDialog
         {
-            FileName = $"FluentFlyout_Settings_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}",
+            FileName = $"SoundBar_Settings_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}",
             DefaultExt = ".xml",
             Filter = "XML Files (*.xml)|*.xml|All Files (*.*)|*.*"
         };
@@ -177,8 +177,10 @@ public partial class SystemPage : Page
                     _ = messageBox.ShowDialogAsync();
 
                     // Restart the application
+                    string? processPath = Environment.ProcessPath;
                     Application.Current.Shutdown();
-                    System.Diagnostics.Process.Start(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName);
+                    if (!string.IsNullOrEmpty(processPath))
+                        Process.Start(processPath);
                 }
                 catch (Exception ex)
                 {

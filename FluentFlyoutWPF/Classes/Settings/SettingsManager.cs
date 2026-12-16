@@ -8,7 +8,7 @@ using System.Xml.Serialization;
 namespace FluentFlyout.Classes.Settings;
 
 /// <summary>
-/// Manages the application settings and saves them to a file in \AppData\FluentFlyout.
+/// Manages the application settings and saves them to a file in \AppData\SoundBar.
 /// </summary>
 public class SettingsManager
 {
@@ -22,21 +22,6 @@ public class SettingsManager
     );
 
     private static UserSettings? _current;
-    private static XmlSerializer? _exportSerializer;
-
-    private static XmlSerializer GetExportSerializer()
-    {
-        if (_exportSerializer == null)
-        {
-            XmlAttributeOverrides overrides = new XmlAttributeOverrides();
-            XmlAttributes ignoreAttrs = new XmlAttributes();
-            ignoreAttrs.XmlIgnore = true;
-            overrides.Add(typeof(UserSettings), "Uuid", ignoreAttrs);
-            overrides.Add(typeof(UserSettings), "IsStoreVersion", ignoreAttrs);
-            _exportSerializer = new XmlSerializer(typeof(UserSettings), overrides);
-        }
-        return _exportSerializer;
-    }
 
     private static bool DeserializeSettings(string filePath, out UserSettings? settings)
     {
@@ -71,7 +56,6 @@ public class SettingsManager
     /// <returns>The restored settings.</returns>
     public static UserSettings RestoreSettings(string? filePath = null)
     {
-        bool isImport = filePath != null;
         filePath ??= SettingsFilePath;
         string backupPath = filePath + ".bak";
 
@@ -79,12 +63,6 @@ public class SettingsManager
         {
             if (DeserializeSettings(filePath, out var loadedSettings) && loadedSettings != null)
             {
-                if (isImport && _current != null)
-                {
-                    loadedSettings.Uuid = _current.Uuid;
-                    loadedSettings.IsStoreVersion = _current.IsStoreVersion;
-                }
-
                 _current = loadedSettings;
                 _current.CompleteInitialization();
 
@@ -130,7 +108,6 @@ public class SettingsManager
     /// </summary>
     public static void SaveSettings(string? filePath = null)
     {
-        bool isExport = filePath != null;
         filePath ??= SettingsFilePath;
         string tempPath = filePath + ".tmp";
         string backupPath = filePath + ".bak";
@@ -149,15 +126,7 @@ public class SettingsManager
 
                 using (var writer = new StreamWriter(tempPath, false))
                 {
-                    XmlSerializer xmlSerializer;
-                    if (isExport)
-                    {
-                        xmlSerializer = GetExportSerializer();
-                    }
-                    else
-                    {
-                        xmlSerializer = new XmlSerializer(typeof(UserSettings));
-                    }
+                    XmlSerializer xmlSerializer = new(typeof(UserSettings));
                     xmlSerializer.Serialize(writer, _current);
                 }
 
