@@ -259,23 +259,27 @@ public partial class MainWindow : MicaWindow
 
     public MediaSession? GetActiveMediaSession()
     {
-        var validSessions = mediaManager.CurrentMediaSessions.Values.Where(IsSessionAllowed).ToList();
+        var validSessions = GetSwitchableSessions();
+        if (validSessions.Count == 0)
+            return null;
 
-        if (validSessions.Count == 0) return null;
-
-        var pinnedId = SettingsManager.Current.PinnedSessionId;
-        if (!string.IsNullOrEmpty(pinnedId))
+        string? activeId = FlyoutStateMachine.Current.ActiveSessionId;
+        if (!string.IsNullOrEmpty(activeId))
         {
-            var pinned = validSessions.FirstOrDefault(s => s.Id == pinnedId);
-            if (pinned != null)
-                return pinned;
-
-            SettingsManager.Current.PinnedSessionId = string.Empty;
+            var matched = validSessions.FirstOrDefault(s =>
+                string.Equals(s.Id, activeId, StringComparison.OrdinalIgnoreCase));
+            if (matched != null)
+                return matched;
         }
 
-        var focused = mediaManager.GetFocusedSession();
-        if (focused != null && validSessions.Any(s => s.Id == focused.Id))
-            return focused;
+        var state = SyncStateMachineFromMediaManager();
+        if (!string.IsNullOrEmpty(state.ActiveSessionId))
+        {
+            var matched = validSessions.FirstOrDefault(s =>
+                string.Equals(s.Id, state.ActiveSessionId, StringComparison.OrdinalIgnoreCase));
+            if (matched != null)
+                return matched;
+        }
 
         return validSessions.FirstOrDefault();
     }
@@ -320,26 +324,11 @@ public partial class MainWindow : MicaWindow
 
     public void RefreshFilteredMedia()
     {
+        var state = SyncStateMachineFromMediaManager();
         UpdateTaskbar();
 
         if (IsVisible)
-        {
-            var activeSession = GetActiveMediaSession();
-
-            // UpdateUI handles a null value internally so we haven't checked for null here.
-            UpdateUI(activeSession!);
-
-            if (activeSession != null)
-            {
-                HandlePlayBackState(activeSession.ControlSession.GetPlaybackInfo()?.PlaybackStatus);
-            }
-            else
-            {
-                HandlePlayBackState(GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed);
-            }
-
-            RefreshSessionPicker();
-        }
+            ApplyFlyoutStateToUi(state, GetActiveMediaSession());
     }
 
     public async Task<bool> TrySkipPreviousAsync()
@@ -777,15 +766,9 @@ public partial class MainWindow : MicaWindow
                 == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
         {
             _mediaCommandRouter.ObservePlayingSession(mediaSession.Id);
-
-            // If another session explicitly starts playing, follow it instead of staying stuck on a paused pinned session.
-            if (!string.IsNullOrEmpty(SettingsManager.Current.PinnedSessionId)
-                && !string.Equals(SettingsManager.Current.PinnedSessionId, mediaSession.Id, StringComparison.OrdinalIgnoreCase))
-            {
-                SettingsManager.Current.PinnedSessionId = string.Empty;
-            }
         }
 
+        var state = SyncStateMachineFromMediaManager();
         var focusedSession = GetActiveMediaSession();
         if (focusedSession == null)
         {
@@ -810,9 +793,7 @@ public partial class MainWindow : MicaWindow
 
         if (IsVisible)
         {
-            UpdateUI(focusedSession);
-            HandlePlayBackState(playbackInfo?.PlaybackStatus);
-            RefreshSessionPicker();
+            ApplyFlyoutStateToUi(state, focusedSession);
         }
     }
 
@@ -1011,6 +992,7 @@ public partial class MainWindow : MicaWindow
     /// </param>
     public async void ShowMediaFlyout(bool toggleMode = false, bool forceShow = false, bool withVolume = false)
     {
+        var state = SyncStateMachineFromMediaManager();
         var activeSession = GetActiveMediaSession();
         if (activeSession == null ||
             (!forceShow && !SettingsManager.Current.MediaFlyoutEnabled) ||
@@ -1018,9 +1000,10 @@ public partial class MainWindow : MicaWindow
             return;
 
         bool showVolumeTogether = withVolume && SettingsManager.Current.VolumeControlEnabled;
+        state = FlyoutStateMachine.OnShowRequested(toggleMode);
 
         // If in toggle mode and flyout is visible, close it
-        if (toggleMode && Visibility == Visibility.Visible && !_isHiding)
+        if (state.ShouldStartCloseAnimation)
         {
             if (showVolumeTogether)
                 volumeMixerWindow?.HideFlyout(); // start both close animations back to back
@@ -1032,29 +1015,16 @@ public partial class MainWindow : MicaWindow
             if (_isHiding)
             {
                 Hide();
+                FlyoutStateMachine.OnHideAnimationCompleted();
                 if (_seekBarEnabled)
                     HandlePlayBackState(GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused);
             }
             return;
         }
 
-        UpdateUI(activeSession);
-        RefreshSessionPicker();
-        if (_seekBarEnabled)
-        {
-            var playbackStatus = activeSession.ControlSession.GetPlaybackInfo().PlaybackStatus;
-            var timeline = activeSession.ControlSession.GetTimelineProperties();
-            if (timeline.EndTime > TimeSpan.Zero)
-            {
-                var position = timeline.Position;
-                if (playbackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing && timeline.LastUpdatedTime != default)
-                    position += DateTimeOffset.Now - timeline.LastUpdatedTime;
-                UpdateSeekbarCurrentDuration(TimeSpan.FromTicks(Math.Clamp(position.Ticks, 0, timeline.EndTime.Ticks)));
-            }
-            HandlePlayBackState(playbackStatus);
-        }
+        ApplyFlyoutStateToUi(state, activeSession);
 
-        if (_isHiding == true)
+        if (state.ShouldStartOpenAnimation || _isHiding)
         {
             _isHiding = false;
             OpenAnimation(this, reserveNativeVolumeOsdSpace: true);
@@ -1094,11 +1064,13 @@ public partial class MainWindow : MicaWindow
 
                     if (!mouseOverMedia && !mouseOverVolume)
                     {
+                        FlyoutStateMachine.OnHideRequested();
                         CloseAnimation(this);
                         _isHiding = true;
                         await Task.Delay(getDuration());
                         if (_isHiding == false) return;
                         Hide();
+                        FlyoutStateMachine.OnHideAnimationCompleted();
                         if (_seekBarEnabled)
                             HandlePlayBackState(GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused);
                         break;
@@ -1294,18 +1266,8 @@ public partial class MainWindow : MicaWindow
                 if (_seekBarEnabled)
                 {
                     var timeline = controlSession.GetTimelineProperties();
-
-                    // State tracking
-                    bool mediaSessionSupportsSeekbar = timeline.MaxSeekTime.TotalSeconds >= 1.0; // Heuristics
-
-                    if (_mediaSessionSupportsSeekbar != mediaSessionSupportsSeekbar)
-                    {
-                        _mediaSessionSupportsSeekbar = mediaSessionSupportsSeekbar;
-                        UpdateUILayout();
-                        // Force refly
-                        _isHiding = true;
-                        ShowMediaFlyout();
-                    }
+                    bool mediaSessionSupportsSeekbar = timeline.MaxSeekTime.TotalSeconds >= 1.0 && timeline.EndTime > TimeSpan.Zero;
+                    _mediaSessionSupportsSeekbar = mediaSessionSupportsSeekbar;
 
                     if (mediaSessionSupportsSeekbar)
                     {
@@ -1319,64 +1281,8 @@ public partial class MainWindow : MicaWindow
 
     private void UpdateUILayout() // update the layout based on the settings
     {
-        Dispatcher.Invoke(() =>
-        {
-            int extraWidth = SettingsManager.Current.RepeatEnabled ? 36 : 0;
-            extraWidth += SettingsManager.Current.ShuffleEnabled ? 36 : 0;
-            extraWidth += SettingsManager.Current.PlayerInfoEnabled ? 96 : 0;
-            if (SettingsManager.Current.PanoIntegrationEnabled && SettingsManager.Current.PanoPositionInFlyout == 0)
-                extraWidth += 36;
-            // keep minimum width at 72 even if all extra features are disabled to prevent the widget from being too small
-            extraWidth = Math.Max(extraWidth, 72);
-
-            int extraHeight = SettingsManager.Current.SeekbarEnabled && _mediaSessionSupportsSeekbar ? 36 : 0;
-            int pickerHeight = SessionPickerBorder.Visibility == Visibility.Visible ? 36 : 0;
-
-            if (SettingsManager.Current.CompactLayout) // compact layout
-            {
-                Height = 60 + extraHeight + pickerHeight;
-                Width = 400;
-                BodyStackPanel.Orientation = Orientation.Horizontal;
-                BodyStackPanel.Width = 300;
-                ControlsStackPanelContainer.Margin = new Thickness(2, 0, 0, 0);
-                ControlsStackPanelContainer.Width = 104;
-                ControlsStackPanelContainer.HorizontalAlignment = HorizontalAlignment.Left;
-                ControlsStackPanel.HorizontalAlignment = HorizontalAlignment.Left;
-                MediaIdButton.Visibility = Visibility.Collapsed;
-                SongImageBorder.Margin = new Thickness(0);
-                SongImageBorder.Height = 36;
-                SongInfoStackPanel.Margin = new Thickness(8, 0, 0, 0);
-                SongInfoStackPanel.Width = 182;
-                if (SettingsManager.Current.MediaFlyoutAlwaysDisplay)
-                {
-                    SongInfoStackPanel.Width -= 36;
-                    ControlsStackPanelContainer.Width += 44;
-                }
-            }
-            else // normal layout
-            {
-                bool centerControlsWithSongInfo = SettingsManager.Current.CenterTitleArtist && !SettingsManager.Current.PlayerInfoEnabled;
-                Height = 112 + extraHeight + pickerHeight;
-                Width = 310 - 72 + extraWidth;
-                BodyStackPanel.Orientation = Orientation.Vertical;
-                BodyStackPanel.Width = 194 - 72 + extraWidth;
-                ControlsStackPanelContainer.Margin = new Thickness(8, 8, 0, 0);
-                ControlsStackPanelContainer.Width = double.NaN;
-                ControlsStackPanelContainer.HorizontalAlignment = HorizontalAlignment.Stretch;
-                ControlsStackPanel.HorizontalAlignment = centerControlsWithSongInfo ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-                MediaIdButton.Visibility = Visibility.Visible;
-                SongImageBorder.Margin = new Thickness(6);
-                SongImageBorder.Height = 82;
-                SongInfoStackPanel.Margin = new Thickness(8, 0, 0, 0);
-                SongInfoStackPanel.Width = 182 - 72 + extraWidth;
-            }
-
-            var alignment = SettingsManager.Current.CenterTitleArtist ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-            SongTitle.HorizontalAlignment = alignment;
-            SongArtist.HorizontalAlignment = alignment;
-
-            SeekbarWrapper.Visibility = SettingsManager.Current.SeekbarEnabled ? Visibility.Visible : Visibility.Collapsed;
-        });
+        var state = FlyoutStateMachine.UpdateLayoutConfig(BuildCurrentLayoutConfig());
+        Dispatcher.Invoke(() => ApplyLayoutMetrics(state.Layout));
 
         _layout = SettingsManager.Current.CompactLayout;
         _repeatEnabled = SettingsManager.Current.RepeatEnabled;
