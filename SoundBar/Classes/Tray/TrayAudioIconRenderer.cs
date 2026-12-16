@@ -20,12 +20,16 @@ internal readonly record struct TrayIconRenderKey(
 /// <summary>
 /// Renders a pixel-exact Windows 11 tray icon at the taskbar's native DPI-scaled SM_CXSMICON size:
 /// - Speakers: native Segoe Fluent Icons Volume0..Volume3 (two-layer active/inactive arcs) + Mute.
-/// - Headphones: crisp Fluent outline headphones on the left + 3 two-layer volume waves (or Mute X) on the right.
+/// - Headphones: Microsoft Fluent UI System Icons 20px HeadphonesSoundWave frame with 3-level ascending bars + Mute X.
 /// - Monitor: native Segoe Fluent Icons TVMonitor + Mute.
 /// </summary>
 internal sealed class TrayAudioIconRenderer
 {
     private const int SM_CXSMICON = 49;
+
+    // Official Microsoft Fluent UI System Icons 20px HeadphonesSoundWave frame (MIT license)
+    private static readonly Geometry MsHeadphonesFrame = CreateFrozenGeometry(
+        "M10 2C14.4183 2 18 5.58172 18 10V16C18 17.1046 17.1046 18 16 18H15.5C15.2239 18 15 17.7761 15 17.5V11.5C15 11.2239 15.2239 11 15.5 11H17V10C17 6.13401 13.866 3 10 3C6.13401 3 3 6.13401 3 10V11H4.5C4.77614 11 5 11.2239 5 11.5V17.5C5 17.7761 4.77614 18 4.5 18H4C2.89543 18 2 17.1046 2 16V10C2 5.58172 5.58172 2 10 2ZM3 16C3 16.5523 3.44772 17 4 17V12H3V16ZM16 17C16.5523 17 17 16.5523 17 16V12H16V17Z");
 
     [DllImport("user32.dll")]
     private static extern int GetSystemMetricsForDpi(int nIndex, uint dpi);
@@ -44,6 +48,13 @@ internal sealed class TrayAudioIconRenderer
 
     private TrayIconRenderKey? _lastKey;
     private BitmapSource? _lastBitmap;
+
+    private static Geometry CreateFrozenGeometry(string pathData)
+    {
+        var g = Geometry.Parse(pathData);
+        g.Freeze();
+        return g;
+    }
 
     internal static int GetTaskbarNativeIconSize()
     {
@@ -107,13 +118,13 @@ internal sealed class TrayAudioIconRenderer
         {
             if (endpointType == AudioEndpointType.Headphones)
             {
-                DrawHeadphonesWithWaves(dc, iconSize, bucket, isMuted, fgBrush, inactiveBrush);
+                DrawFluentHeadphonesWithBars(dc, iconSize, bucket, isMuted, fgBrush, inactiveBrush);
             }
             else if (endpointType == AudioEndpointType.DigitalDisplay)
             {
                 DrawFluentGlyph(dc, "\uE7F4", iconSize, fgBrush);
                 if (isMuted)
-                    DrawRightMuteCross(dc, iconSize, fgBrush);
+                    DrawMonitorMuteCross(dc, iconSize, fgBrush);
             }
             else
             {
@@ -149,11 +160,7 @@ internal sealed class TrayAudioIconRenderer
         dc.DrawText(text, new Point((iconSize - text.Width) / 2.0, (iconSize - text.Height) / 2.0));
     }
 
-    /// <summary>
-    /// Draws a clean Windows 11-proportioned Headphones icon on the left (x: 0.8..9.6)
-    /// and 3 crisp volume arcs (or Mute X) on the right (x: 11.2..15.4) — zero overlap with earcups.
-    /// </summary>
-    private static void DrawHeadphonesWithWaves(
+    private static void DrawFluentHeadphonesWithBars(
         DrawingContext dc,
         int iconSize,
         int bucket,
@@ -161,81 +168,56 @@ internal sealed class TrayAudioIconRenderer
         Brush activeBrush,
         Brush inactiveBrush)
     {
-        double s = iconSize / 16.0;
-        double strokeW = Math.Max(1.1, 1.15 * s);
+        double s = iconSize / 20.0;
+        dc.PushTransform(new ScaleTransform(s, s));
+        dc.DrawGeometry(activeBrush, null, MsHeadphonesFrame);
 
-        var activePen = new Pen(activeBrush, strokeW)
-        {
-            StartLineCap = PenLineCap.Round,
-            EndLineCap = PenLineCap.Round,
-            LineJoin = PenLineJoin.Round,
-        };
-        activePen.Freeze();
-
-        var inactivePen = new Pen(inactiveBrush, strokeW)
-        {
-            StartLineCap = PenLineCap.Round,
-            EndLineCap = PenLineCap.Round,
-        };
-        inactivePen.Freeze();
-
-        // 1. Left zone (x: 0.6..8.9, y: 2.6..13.4): clean outline headphones
-        var arch = new StreamGeometry();
-        using (var ctx = arch.Open())
-        {
-            ctx.BeginFigure(new Point(1.1 * s, 9.2 * s), false, false);
-            ctx.ArcTo(
-                new Point(8.5 * s, 9.2 * s),
-                new Size(3.7 * s, 5.1 * s),
-                0,
-                false,
-                SweepDirection.Clockwise,
-                true,
-                false);
-        }
-        arch.Freeze();
-        dc.DrawGeometry(null, activePen, arch);
-
-        // Left & right rounded earcups with clean central gap
-        dc.DrawRoundedRectangle(null, activePen, new Rect(0.7 * s, 8.6 * s, 2.1 * s, 4.4 * s), 0.85 * s, 0.85 * s);
-        dc.DrawRoundedRectangle(null, activePen, new Rect(6.8 * s, 8.6 * s, 2.1 * s, 4.4 * s), 0.85 * s, 0.85 * s);
-
-        // 2. Right zone (x: 10.6..15.2): Mute X or 3 ascending volume waves (zero edge clipping)
         if (isMuted)
         {
-            DrawRightMuteCross(dc, iconSize, activeBrush);
-            return;
+            var xPen = new Pen(activeBrush, 1.35)
+            {
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round,
+            };
+            xPen.Freeze();
+
+            dc.DrawLine(xPen, new Point(7.6, 12.1), new Point(12.4, 16.9));
+            dc.DrawLine(xPen, new Point(12.4, 12.1), new Point(7.6, 16.9));
         }
-
-        DrawArcWave(dc, 10.7 * s, 6.2 * s, 9.8 * s, 1.2 * s, bucket >= 1 ? activePen : inactivePen);
-        DrawArcWave(dc, 12.3 * s, 4.6 * s, 11.4 * s, 1.7 * s, bucket >= 2 ? activePen : inactivePen);
-        DrawArcWave(dc, 13.9 * s, 3.0 * s, 13.0 * s, 2.1 * s, bucket >= 3 ? activePen : inactivePen);
-    }
-
-    private static void DrawArcWave(DrawingContext dc, double x, double topY, double bottomY, double bulge, Pen pen)
-    {
-        var geom = new StreamGeometry();
-        using (var ctx = geom.Open())
+        else
         {
-            ctx.BeginFigure(new Point(x, topY), false, false);
-            ctx.QuadraticBezierTo(new Point(x + bulge, (topY + bottomY) / 2.0), new Point(x, bottomY), true, false);
+            // 3 ascending volume bars centered in the 10px open window between the thin earcups
+            DrawRoundBar(dc, 7.4, 14.5, 17.5, bucket >= 1 ? activeBrush : inactiveBrush);
+            DrawRoundBar(dc, 10.0, 12.5, 17.5, bucket >= 2 ? activeBrush : inactiveBrush);
+            DrawRoundBar(dc, 12.6, 10.5, 17.5, bucket >= 3 ? activeBrush : inactiveBrush);
         }
-        geom.Freeze();
-        dc.DrawGeometry(null, pen, geom);
+
+        dc.Pop();
     }
 
-    private static void DrawRightMuteCross(DrawingContext dc, int iconSize, Brush fgBrush)
+    private static void DrawRoundBar(DrawingContext dc, double cx, double y1, double y2, Brush brush)
     {
-        double s = iconSize / 16.0;
-        var pen = new Pen(fgBrush, Math.Max(1.15, 1.2 * s))
+        var pen = new Pen(brush, 1.25)
+        {
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round,
+        };
+        pen.Freeze();
+        dc.DrawLine(pen, new Point(cx, y1), new Point(cx, y2));
+    }
+
+    private static void DrawMonitorMuteCross(DrawingContext dc, int iconSize, Brush fgBrush)
+    {
+        double s = iconSize / 20.0;
+        var pen = new Pen(fgBrush, Math.Max(1.2, 1.35 * s))
         {
             StartLineCap = PenLineCap.Round,
             EndLineCap = PenLineCap.Round,
         };
         pen.Freeze();
 
-        dc.DrawLine(pen, new Point(10.8 * s, 5.8 * s), new Point(15.0 * s, 10.0 * s));
-        dc.DrawLine(pen, new Point(15.0 * s, 5.8 * s), new Point(10.8 * s, 10.0 * s));
+        dc.DrawLine(pen, new Point(7.8 * s, 6.2 * s), new Point(12.2 * s, 10.6 * s));
+        dc.DrawLine(pen, new Point(12.2 * s, 6.2 * s), new Point(7.8 * s, 10.6 * s));
     }
 
     internal static string ResolveGlyph(AudioEndpointType endpointType, int volumeBucket, bool isMuted)
