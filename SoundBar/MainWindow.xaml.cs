@@ -1434,6 +1434,7 @@ public partial class MainWindow : MicaWindow
         try
         {
             _isCleaningUp = true;
+            CleanupTrayAudio();
             _displayRefreshTimer.Stop();
             _displayRefreshTimer.Tick -= DisplayRefreshTimer_Tick;
 
@@ -1873,6 +1874,7 @@ public partial class MainWindow : MicaWindow
         volumeMixerWindow = new VolumeMixerWindow();
         taskbarWindow = new TaskbarWindow();
         InitializeAudioSwitcher();
+        InitializeTrayAudio();
         InitializePanoIntegration();
         UpdateTaskbar();
     }
@@ -1916,6 +1918,7 @@ public partial class MainWindow : MicaWindow
             //themeService.ChangeTheme(MicaWPF.Core.Enums.WindowsTheme.Light);
         }
         else if (SettingsManager.Current.NIconLeftClick == 1) ShowMediaFlyout(withVolume: true);
+        else if (SettingsManager.Current.NIconLeftClick == 2) volumeMixerWindow?.ShowFlyout(startExpanded: true);
     }
 
     private Task PauseOtherSessions(MediaSession currentMediaSession)

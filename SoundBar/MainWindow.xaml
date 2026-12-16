@@ -320,7 +320,9 @@
         </Grid>
 
         <tray:NotifyIcon
-            LeftClick="nIcon_LeftClick" FocusOnLeftClick="False"
+            LeftClick="nIcon_LeftClick"
+            MiddleClick="nIcon_MiddleClick"
+            FocusOnLeftClick="False"
             x:Name="nIcon"
             MenuOnRightClick="True"
             TooltipText="SoundBar"
@@ -342,6 +344,17 @@
                     <ui:MenuItem x:Name="NotifyIconRecordingDevices" Header="{DynamicResource TrayIcon_RecordingDevice}">
                         <ui:MenuItem.Icon>
                             <ui:SymbolIcon Symbol="Mic20"/>
+                        </ui:MenuItem.Icon>
+                    </ui:MenuItem>
+                    <Separator />
+                    <ui:MenuItem x:Name="NotifyIconClassicSound" Header="{DynamicResource TrayIcon_WindowsSoundDialog}" Click="NotifyIconClassicSound_Click">
+                        <ui:MenuItem.Icon>
+                            <ui:SymbolIcon Symbol="SpeakerSettings20"/>
+                        </ui:MenuItem.Icon>
+                    </ui:MenuItem>
+                    <ui:MenuItem x:Name="NotifyIconSoundSettings" Header="{DynamicResource TrayIcon_WindowsSoundSettings}" Click="NotifyIconSoundSettings_Click">
+                        <ui:MenuItem.Icon>
+                            <ui:SymbolIcon Symbol="Options20"/>
                         </ui:MenuItem.Icon>
                     </ui:MenuItem>
                     <Separator />

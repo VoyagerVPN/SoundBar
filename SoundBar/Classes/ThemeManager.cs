@@ -100,6 +100,13 @@ internal static class ThemeManager
     {
         Application.Current.Dispatcher.Invoke(() =>
         {
+            if (SettingsManager.Current.DynamicAudioTrayIcon
+                && Application.Current.MainWindow is MainWindow mainWindow)
+            {
+                mainWindow.RefreshTrayAudioIndicator();
+                return;
+            }
+
             if (Application.Current.MainWindow.FindName("nIcon") is NotifyIcon nIcon)
             {
                 if (SettingsManager.Current.NIconSymbol == true)

@@ -107,6 +107,42 @@
 
             <!-- tray icon section -->
             <TextBlock Text="{DynamicResource TrayIconSectionTitle}" FontSize="14" FontWeight="SemiBold" Margin="0,12,0,6" />
+            <ui:CardControl x:Name="DynamicAudioTrayIconCard" Icon="{ui:SymbolIcon Speaker224}" Margin="0,0,0,3">
+                <ui:CardControl.Header>
+                    <StackPanel Orientation="Vertical">
+                        <TextBlock Text="{DynamicResource DynamicAudioTrayIconTitle}" FontSize="14" FontWeight="Regular" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource DynamicAudioTrayIconDescription}" FontSize="12" Opacity="0.5" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch IsChecked="{Binding DynamicAudioTrayIcon, Mode=TwoWay}" />
+            </ui:CardControl>
+            <ui:CardControl x:Name="TrayScrollFeedbackModeCard" Icon="{ui:SymbolIcon WindowHeaderVertical20}" Margin="0,0,0,3">
+                <ui:CardControl.Header>
+                    <StackPanel Orientation="Vertical">
+                        <TextBlock Text="{DynamicResource TrayScrollFeedbackTitle}" FontSize="14" FontWeight="Regular" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource TrayScrollFeedbackDescription}" FontSize="12" Opacity="0.5" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ComboBox SelectedIndex="{Binding TrayScrollFeedbackMode, Mode=TwoWay}" Style="{StaticResource DefaultComboBoxStyle}">
+                    <ComboBoxItem Content="{DynamicResource TrayScrollFeedbackFlyout}" />
+                    <ComboBoxItem Content="{DynamicResource TrayScrollFeedbackPopup}" />
+                    <ComboBoxItem Content="{DynamicResource TrayScrollFeedbackSilent}" />
+                </ComboBox>
+            </ui:CardControl>
+            <ui:CardControl x:Name="TrayScrollVolumeStepCard" Icon="{ui:SymbolIcon ArrowUpDown20}" Margin="0,0,0,3">
+                <ui:CardControl.Header>
+                    <StackPanel Orientation="Vertical">
+                        <TextBlock Text="{DynamicResource TrayScrollStepTitle}" FontSize="14" FontWeight="Regular" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource TrayScrollStepDescription}" FontSize="12" Opacity="0.5" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ComboBox SelectedValue="{Binding TrayScrollVolumeStep, Mode=TwoWay}" SelectedValuePath="Tag" Style="{StaticResource DefaultComboBoxStyle}">
+                    <ComboBoxItem Content="1%" Tag="1" />
+                    <ComboBoxItem Content="2%" Tag="2" />
+                    <ComboBoxItem Content="5%" Tag="5" />
+                    <ComboBoxItem Content="10%" Tag="10" />
+                </ComboBox>
+            </ui:CardControl>
             <ui:CardControl x:Name="TrayIconLeftClickBehaviorCard" Tag="Indexable" Icon="{ui:SymbolIcon CursorHover24}" Margin="0,0,0,3">
                 <ui:CardControl.Header>
                     <StackPanel Orientation="Vertical">
@@ -118,6 +154,7 @@
                     <ComboBox SelectedIndex="{Binding NIconLeftClick, Mode=TwoWay}" Style="{StaticResource DefaultComboBoxStyle}">
                         <ComboBoxItem Content="{DynamicResource TrayIconLeftClickOption1}" />
                         <ComboBoxItem Content="{DynamicResource TrayIconLeftClickOption2}" />
+                        <ComboBoxItem Content="{DynamicResource TrayIconLeftClickOption3}" />
                     </ComboBox>
                 </StackPanel>
             </ui:CardControl>

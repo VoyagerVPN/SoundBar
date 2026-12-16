@@ -838,6 +838,28 @@ public partial class UserSettings : ObservableObject
         VolumeMixerWindow.ShowVolumeOsd();
     }
 
+    // Dynamic Audio Tray Icon & Scroll Wheel Volume
+    [ObservableProperty]
+    private bool _dynamicAudioTrayIcon = true;
+
+    /// <summary>
+    /// 0 = Volume Flyout, 1 = Compact Popup near tray, 2 = Silent (icon only)
+    /// </summary>
+    [ObservableProperty]
+    private int _trayScrollFeedbackMode = 1;
+
+    /// <summary>
+    /// Volume change step in percent (1..20) per mouse wheel tick over tray icon.
+    /// </summary>
+    [ObservableProperty]
+    private int _trayScrollVolumeStep = 2;
+
+    partial void OnDynamicAudioTrayIconChanged(bool oldValue, bool newValue)
+    {
+        if (oldValue == newValue || _initializing) return;
+        (Application.Current?.MainWindow as MainWindow)?.RefreshTrayAudioIndicator();
+    }
+
     // Audio Device Switcher (SoundSwitch replacement)
     public List<string> AudioSwitchPlaybackIds { get; set; } = [];
     public List<string> AudioSwitchRecordingIds { get; set; } = [];
