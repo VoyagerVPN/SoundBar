@@ -20,7 +20,31 @@ public partial class MainWindow
     public void PinSession(string? sessionId)
     {
         SettingsManager.Current.PinnedSessionId = sessionId ?? string.Empty;
+        var active = GetActiveMediaSession();
+        if (active != null && !string.IsNullOrWhiteSpace(active.Id))
+            _mediaCommandRouter.ObservePlayingSession(active.Id);
+
         RefreshFilteredMedia();
+        SyncPanoTrackContext(active);
+
+        if (IsVisible && active != null)
+        {
+            if (_seekBarEnabled && active.ControlSession != null)
+            {
+                var playbackStatus = active.ControlSession.GetPlaybackInfo().PlaybackStatus;
+                var timeline = active.ControlSession.GetTimelineProperties();
+                if (timeline.EndTime > TimeSpan.Zero)
+                {
+                    var position = timeline.Position;
+                    if (playbackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing && timeline.LastUpdatedTime != default)
+                        position += DateTimeOffset.Now - timeline.LastUpdatedTime;
+                    UpdateSeekbarCurrentDuration(TimeSpan.FromTicks(Math.Clamp(position.Ticks, 0, timeline.EndTime.Ticks)));
+                }
+            }
+
+            // Keep the flyout open after switching sources
+            ShowMediaFlyout();
+        }
     }
 
     internal void RefreshSessionPicker()

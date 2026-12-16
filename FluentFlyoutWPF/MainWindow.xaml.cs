@@ -185,6 +185,7 @@ public partial class MainWindow : MicaWindow
         mediaManager.OnAnyMediaPropertyChanged += MediaManager_OnAnyMediaPropertyChanged;
         mediaManager.OnAnyPlaybackStateChanged += CurrentSession_OnPlaybackStateChanged;
         mediaManager.OnAnyTimelinePropertyChanged += MediaManager_OnAnyTimelinePropertyChanged;
+        mediaManager.OnAnySessionOpened += MediaManager_OnAnySessionOpened;
         mediaManager.OnAnySessionClosed += MediaManager_OnAnySessionClosed;
 
         InitializeHeadsetControls();
@@ -776,6 +777,13 @@ public partial class MainWindow : MicaWindow
                 == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
         {
             _mediaCommandRouter.ObservePlayingSession(mediaSession.Id);
+
+            // If another session explicitly starts playing, follow it instead of staying stuck on a paused pinned session.
+            if (!string.IsNullOrEmpty(SettingsManager.Current.PinnedSessionId)
+                && !string.Equals(SettingsManager.Current.PinnedSessionId, mediaSession.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                SettingsManager.Current.PinnedSessionId = string.Empty;
+            }
         }
 
         var focusedSession = GetActiveMediaSession();
@@ -863,6 +871,13 @@ public partial class MainWindow : MicaWindow
                 == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
         {
             _mediaCommandRouter.ObservePlayingSession(mediaSession.Id);
+
+            // If another session explicitly starts playing, follow it instead of staying stuck on a paused pinned session.
+            if (!string.IsNullOrEmpty(SettingsManager.Current.PinnedSessionId)
+                && !string.Equals(SettingsManager.Current.PinnedSessionId, mediaSession.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                SettingsManager.Current.PinnedSessionId = string.Empty;
+            }
         }
 
         if (IsVisible)
@@ -895,17 +910,26 @@ public partial class MainWindow : MicaWindow
         }
     }
 
+    private void MediaManager_OnAnySessionOpened(MediaSession mediaSession)
+    {
+        UpdateTaskbar();
+        if (IsVisible)
+            RefreshSessionPicker();
+    }
+
     private void MediaManager_OnAnySessionClosed(MediaSession mediaSession)
     {
 #if DEBUG
         Logger.Debug("Session closed: " + (mediaSession.Id).ToString());
 #endif
         if (!string.IsNullOrEmpty(SettingsManager.Current.PinnedSessionId)
-            && SettingsManager.Current.PinnedSessionId == mediaSession.Id)
+            && string.Equals(SettingsManager.Current.PinnedSessionId, mediaSession.Id, StringComparison.OrdinalIgnoreCase))
         {
             SettingsManager.Current.PinnedSessionId = string.Empty;
         }
         UpdateTaskbar();
+        if (IsVisible)
+            RefreshFilteredMedia();
     }
 
     private static IntPtr SetHook(LowLevelKeyboardProc proc) // set the keyboard hook
@@ -1533,6 +1557,7 @@ public partial class MainWindow : MicaWindow
             mediaManager.OnAnyMediaPropertyChanged -= MediaManager_OnAnyMediaPropertyChanged;
             mediaManager.OnAnyPlaybackStateChanged -= CurrentSession_OnPlaybackStateChanged;
             mediaManager.OnAnyTimelinePropertyChanged -= MediaManager_OnAnyTimelinePropertyChanged;
+            mediaManager.OnAnySessionOpened -= MediaManager_OnAnySessionOpened;
             mediaManager.OnAnySessionClosed -= MediaManager_OnAnySessionClosed;
 
             DisposeHeadsetControls();
