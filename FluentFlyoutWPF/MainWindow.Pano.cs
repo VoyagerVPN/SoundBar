@@ -107,7 +107,30 @@ public partial class MainWindow
         {
             string tooltip = FormatPanoTooltip(snapshot);
             taskbarWindow?.Widget.UpdatePanoStatus(snapshot, tooltip);
+
+            var settings = SettingsManager.Current;
+            bool showFlyoutPano = settings.PanoIntegrationEnabled;
+            bool inCorner = settings.PanoPositionInFlyout == 1;
+
+            PanoStatusButtonLeft.Visibility = showFlyoutPano && !inCorner ? Visibility.Visible : Visibility.Collapsed;
+            PanoStatusButtonCorner.Visibility = showFlyoutPano && inCorner ? Visibility.Visible : Visibility.Collapsed;
+
+            PanoStatusButtonLeft.ToolTip = tooltip;
+            PanoStatusButtonCorner.ToolTip = tooltip;
+
+            Visibility errVis = snapshot.IsError ? Visibility.Visible : Visibility.Collapsed;
+            Visibility okVis = snapshot.IsSubmitted ? Visibility.Visible : Visibility.Collapsed;
+
+            PanoErrorDotLeft.Visibility = errVis;
+            PanoErrorDotCorner.Visibility = errVis;
+            PanoSuccessCheckLeft.Visibility = okVis;
+            PanoSuccessCheckCorner.Visibility = okVis;
         });
+    }
+
+    private async void PanoStatusButton_Click(object sender, RoutedEventArgs e)
+    {
+        await OpenOrFocusPanoAsync();
     }
 
     internal static string FormatPanoTooltip(PanoStatusSnapshot snapshot)

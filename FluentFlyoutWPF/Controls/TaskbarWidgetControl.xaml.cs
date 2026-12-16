@@ -593,6 +593,10 @@ public partial class TaskbarWidgetControl : UserControl
         if (SettingsManager.Current.TaskbarWidgetControlsEnabled && ControlsStackPanel.Visibility == Visibility.Visible)
         {
             double controlsWidth = PreviousButton.Width + PlayPauseButton.Width + NextButton.Width;
+            if (PanoWidgetButtonLeft.Visibility == Visibility.Visible)
+                controlsWidth += PanoWidgetButtonLeft.Width;
+            if (PanoWidgetButtonRight.Visibility == Visibility.Visible)
+                controlsWidth += PanoWidgetButtonRight.Width;
             if (!_isVertical)
                 controlsWidth += ControlsStackPanel.Margin.Left + ControlsStackPanel.Margin.Right;
 
@@ -885,8 +889,12 @@ public partial class TaskbarWidgetControl : UserControl
         bool show = settings.PanoIntegrationEnabled && settings.PanoShowInTaskbarWidget;
         bool onRight = settings.PanoPositionInTaskbarWidget == 1;
 
-        PanoWidgetButtonLeft.Visibility = show && !onRight ? Visibility.Visible : Visibility.Collapsed;
-        PanoWidgetButtonRight.Visibility = show && onRight ? Visibility.Visible : Visibility.Collapsed;
+        Visibility leftVis = show && !onRight ? Visibility.Visible : Visibility.Collapsed;
+        Visibility rightVis = show && onRight ? Visibility.Visible : Visibility.Collapsed;
+        bool visibilityChanged = PanoWidgetButtonLeft.Visibility != leftVis || PanoWidgetButtonRight.Visibility != rightVis;
+
+        PanoWidgetButtonLeft.Visibility = leftVis;
+        PanoWidgetButtonRight.Visibility = rightVis;
 
         PanoWidgetButtonLeft.ToolTip = tooltip;
         PanoWidgetButtonRight.ToolTip = tooltip;
@@ -898,6 +906,9 @@ public partial class TaskbarWidgetControl : UserControl
         PanoWidgetErrorDotRight.Visibility = errVis;
         PanoWidgetSuccessCheckLeft.Visibility = okVis;
         PanoWidgetSuccessCheckRight.Visibility = okVis;
+
+        if (visibilityChanged)
+            _mainWindow?.UpdateTaskbar();
     }
 
     private async void PanoWidgetButton_Click(object sender, RoutedEventArgs e)

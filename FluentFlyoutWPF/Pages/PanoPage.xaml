@@ -25,11 +25,23 @@
             </Grid.RowDefinitions>
             
             <!-- Включить интеграцию -->
-            <ui:CardControl Grid.Row="0" Icon="{ui:SymbolIcon Eye24}" Margin="0,0,0,12">
+            <ui:CardControl Grid.Row="0" Margin="0,0,0,12">
+                <ui:CardControl.Icon>
+                    <ui:ImageIcon Width="22" Height="22" Visibility="Collapsed" />
+                </ui:CardControl.Icon>
                 <ui:CardControl.Header>
-                    <StackPanel Orientation="Vertical">
-                        <TextBlock Text="{DynamicResource PanoEnableTitle}" FontSize="14" FontWeight="Regular" VerticalAlignment="Center" />
-                        <TextBlock Text="{DynamicResource PanoEnableDesc}" FontSize="12" Opacity="0.5" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Viewbox Stretch="Uniform" Width="20" Height="20" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <Canvas Width="108" Height="108">
+                                <Path Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 8.4,41.3 C 20.5,18.3 38.7,9.2 53.3,11.7 M 97.4,39 c -6.6,-8 -23.7,-2.7 -22.7,11.2 0.8,12.3 19.4,5.7 22.4,20.5 2.9,14.7 -46.7,36.3 -74.8,-2 l -5.7,-10 c 10.9,-20.6 30.7,-32.8 42.2,-26.9"/>
+                                <Path Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="6" Data="M 49.9,55.4 A 10.6,28 0 1 0 71.1,55.4 A 10.6,28 0 1 0 49.9,55.4"/>
+                                <Path Fill="{DynamicResource TextFillColorPrimaryBrush}" Data="m 56.4,44.8 a 6.1,13.8 2.4 0 0 -3.7,2.4 a 2.7,4.5 0 0 1 1.6,4.1 a 2.7,4.5 0 0 1 -2.7,4.5 a 2.7,4.5 0 0 1 -1.5,-0.8 a 6.1,13.8 2.4 0 0 -0.3,3.1 a 6.1,13.8 2.4 0 0 5.5,14.1 a 6.1,13.8 2.4 0 0 6.7,-13.5 a 6.1,13.8 2.4 0 0 -5.5,-14.1 z"/>
+                            </Canvas>
+                        </Viewbox>
+                        <StackPanel Orientation="Vertical">
+                            <TextBlock Text="{DynamicResource PanoEnableTitle}" FontSize="14" FontWeight="Regular" VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource PanoEnableDesc}" FontSize="12" Opacity="0.5" />
+                        </StackPanel>
                     </StackPanel>
                 </ui:CardControl.Header>
                 <controls:ToggleSwitch Name="PanoEnableSwitch" IsChecked="{Binding PanoIntegrationEnabled, Mode=TwoWay}" />
