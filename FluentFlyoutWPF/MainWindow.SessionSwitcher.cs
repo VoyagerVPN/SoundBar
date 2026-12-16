@@ -215,7 +215,10 @@ public partial class MainWindow
         SessionPickerBorder.Visibility = metrics.ShowSessionPicker ? Visibility.Visible : Visibility.Collapsed;
 
         if (sizeChanged)
+        {
             volumeMixerWindow?.SyncPositionWithMediaFlyout();
+            SyncDeviceSwitchFlyoutPosition();
+        }
     }
 
     private void RenderSessionPicker(MediaFlyoutState state)

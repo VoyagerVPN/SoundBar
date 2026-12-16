@@ -15,6 +15,7 @@ namespace FluentFlyoutWPF.Windows;
 
 public partial class DeviceSwitchWindow : MicaWindow
 {
+    private const double StackGap = 8;
     private CancellationTokenSource? _hideCts;
     private bool _isShowing;
 
@@ -51,10 +52,7 @@ public partial class DeviceSwitchWindow : MicaWindow
                 _ => SymbolRegular.Speaker224
             };
 
-        if (SettingsManager.Current.VolumeMixerAcrylicWindowEnabled)
-            WindowBlurHelper.EnableBlur(this);
-        else
-            WindowBlurHelper.DisableBlur(this);
+        WindowBlurHelper.ApplyUnifiedFlyoutStyle(this, SettingsManager.Current.MediaFlyoutAcrylicWindowEnabled);
 
         PositionWindow();
 
@@ -132,10 +130,89 @@ public partial class DeviceSwitchWindow : MicaWindow
         return (left, top);
     }
 
+    /// <summary>
+    /// Computes position for DeviceSwitchWindow so it NEVER overlaps any currently visible flyout
+    /// (Media Flyout / Volume Flyout), forming a clean vertical stack with a constant gap.
+    /// </summary>
+    internal static (double Left, double Top, double Width) ComputeStackedPosition(
+        Rect workArea,
+        double defaultWidth,
+        double height,
+        int position,
+        IReadOnlyList<Rect> visibleFlyouts,
+        double gap = StackGap)
+    {
+        var (baseLeft, baseTop) = ComputePosition(workArea, defaultWidth, height, position);
+        Rect candidate = new(baseLeft, baseTop, defaultWidth, height);
+
+        if (visibleFlyouts.Count == 0)
+            return (baseLeft, baseTop, defaultWidth);
+
+        bool isTopAnchor = position is 3 or 4 or 5;
+
+        // Find any visible flyouts sharing the same horizontal band as our anchor
+        var overlappingColumn = visibleFlyouts
+            .Where(r => r.Width > 0 && r.Height > 0
+                && r.Left < candidate.Right + 24
+                && r.Right > candidate.Left - 24)
+            .ToList();
+
+        if (overlappingColumn.Count == 0)
+            return (baseLeft, baseTop, defaultWidth);
+
+        // Check whether candidate actually intersects or sits in the same vertical half
+        bool intersectsAny = overlappingColumn.Any(r => r.IntersectsWith(candidate));
+        if (!intersectsAny)
+            return (baseLeft, baseTop, defaultWidth);
+
+        double alignedLeft = overlappingColumn[0].Left;
+        double alignedWidth = overlappingColumn[0].Width;
+
+        double stackedTop = isTopAnchor
+            ? overlappingColumn.Max(r => r.Bottom) + gap
+            : overlappingColumn.Min(r => r.Top) - height - gap;
+
+        stackedTop = Math.Clamp(stackedTop, workArea.Top + 8, workArea.Bottom - height - 8);
+        return (alignedLeft, stackedTop, alignedWidth);
+    }
+
+    public void SyncPositionWithStack()
+    {
+        if (!_isShowing || !IsVisible)
+            return;
+
+        Dispatcher.Invoke(() =>
+        {
+            if (!_isShowing || !IsVisible)
+                return;
+
+            PositionWindow();
+        });
+    }
+
     private void PositionWindow()
     {
         var monitor = MonitorUtil.GetSelectedMonitor();
-        var (left, top) = ComputePosition(monitor.workArea, Width, Height, SettingsManager.Current.AudioSwitchFlyoutPosition);
+        List<Rect> visibleFlyouts = [];
+
+        if (Application.Current.MainWindow is MainWindow mainWindow)
+        {
+            if (mainWindow.IsVisible && mainWindow.Opacity > 0.05 && mainWindow.ActualWidth > 0 && mainWindow.ActualHeight > 0)
+                visibleFlyouts.Add(new Rect(mainWindow.Left, mainWindow.Top, mainWindow.Width, mainWindow.Height));
+
+            if (mainWindow.GetVisibleVolumeFlyoutRect() is { } volRect)
+                visibleFlyouts.Add(volRect);
+        }
+
+        double defaultWidth = visibleFlyouts.Count > 0 ? visibleFlyouts[0].Width : 334;
+        var (left, top, width) = ComputeStackedPosition(
+            monitor.workArea,
+            defaultWidth,
+            Height,
+            SettingsManager.Current.AudioSwitchFlyoutPosition,
+            visibleFlyouts);
+
+        Width = width;
         Left = left;
         Top = top;
     }

@@ -222,4 +222,40 @@ public class MediaFlyoutStateMachineTests
         Assert.Equal(expectedLeft, left);
         Assert.Equal(expectedTop, top);
     }
+
+    [Fact]
+    public void DeviceSwitchStackedPosition_NeverOverlapsMediaAndVolumeFlyoutsAtTop()
+    {
+        var workArea = new System.Windows.Rect(0, 0, 1920, 1040);
+        var visibleFlyouts = new[]
+        {
+            new System.Windows.Rect(16, 16, 334, 192), // Media Flyout (Bottom = 208)
+            new System.Windows.Rect(16, 216, 334, 50)  // Volume Flyout (Bottom = 266)
+        };
+
+        var (left, top, width) = FluentFlyoutWPF.Windows.DeviceSwitchWindow.ComputeStackedPosition(
+            workArea, defaultWidth: 334, height: 58, position: 3, visibleFlyouts, gap: 8);
+
+        Assert.Equal(16, left);
+        Assert.Equal(334, width);
+        Assert.Equal(274, top); // 266 + 8 -> cleanly below Volume Flyout, zero overlap!
+    }
+
+    [Fact]
+    public void DeviceSwitchStackedPosition_StacksAboveFlyoutsAtBottom()
+    {
+        var workArea = new System.Windows.Rect(0, 0, 1920, 1040);
+        var visibleFlyouts = new[]
+        {
+            new System.Windows.Rect(16, 776, 334, 192), // Media Flyout
+            new System.Windows.Rect(16, 718, 334, 50)   // Volume Flyout above Media
+        };
+
+        var (left, top, width) = FluentFlyoutWPF.Windows.DeviceSwitchWindow.ComputeStackedPosition(
+            workArea, defaultWidth: 334, height: 58, position: 0, visibleFlyouts, gap: 8);
+
+        Assert.Equal(16, left);
+        Assert.Equal(334, width);
+        Assert.Equal(652, top); // 718 - 58 - 8 -> cleanly above Volume Flyout!
+    }
 }

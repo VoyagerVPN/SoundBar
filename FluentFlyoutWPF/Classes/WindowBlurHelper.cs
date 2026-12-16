@@ -12,6 +12,29 @@ namespace FluentFlyout.Classes;
 
 public static class WindowBlurHelper
 {
+    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWCP_ROUND = 2;
+
+    /// <summary>
+    /// Removes the DWM drop shadow while preserving Windows 11 rounded corners and applies unified acrylic blur.
+    /// </summary>
+    public static void ApplyUnifiedFlyoutStyle(Window window, bool enableAcrylic)
+    {
+        var windowHelper = new WindowInteropHelper(window);
+        IntPtr hwnd = windowHelper.EnsureHandle();
+
+        var margins = new MARGINS { cxLeftWidth = 0, cxRightWidth = 0, cyTopHeight = 0, cyBottomHeight = 0 };
+        DwmExtendFrameIntoClientArea(hwnd, ref margins);
+
+        int cornerPref = DWMWCP_ROUND;
+        DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
+
+        if (enableAcrylic)
+            EnableBlur(window);
+        else
+            DisableBlur(window);
+    }
+
     /// <summary>
     /// Enables acrylic blur effect on the specified window
     /// </summary>
@@ -23,6 +46,7 @@ public static class WindowBlurHelper
         blurOpacity = Math.Clamp(SettingsManager.Current.AcrylicBlurOpacity, 0, 255);
 
         var windowHelper = new WindowInteropHelper(window);
+        IntPtr hwnd = windowHelper.EnsureHandle();
 
         var currentTheme = ApplicationThemeManager.GetAppTheme();
         if (currentTheme == ApplicationTheme.Light)
@@ -51,7 +75,7 @@ public static class WindowBlurHelper
             Data = accentPtr
         };
 
-        SetWindowCompositionAttribute(windowHelper.Handle, ref data);
+        SetWindowCompositionAttribute(hwnd, ref data);
 
         Marshal.FreeHGlobal(accentPtr);
     }
@@ -63,6 +87,7 @@ public static class WindowBlurHelper
     public static void DisableBlur(Window window)
     {
         var windowHelper = new WindowInteropHelper(window);
+        IntPtr hwnd = windowHelper.EnsureHandle();
 
         var accent = new AccentPolicy
         {
@@ -80,7 +105,7 @@ public static class WindowBlurHelper
             Data = accentPtr
         };
 
-        SetWindowCompositionAttribute(windowHelper.Handle, ref data);
+        SetWindowCompositionAttribute(hwnd, ref data);
 
         Marshal.FreeHGlobal(accentPtr);
     }

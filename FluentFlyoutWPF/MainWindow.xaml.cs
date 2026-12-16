@@ -1944,14 +1944,22 @@ public partial class MainWindow : MicaWindow
     }
     internal void ToggleBlur()
     {
-        if (SettingsManager.Current.MediaFlyoutAcrylicWindowEnabled)
-        {
-            WindowBlurHelper.EnableBlur(this);
-        }
-        else
-        {
-            WindowBlurHelper.DisableBlur(this);
-        }
+        WindowBlurHelper.ApplyUnifiedFlyoutStyle(this, SettingsManager.Current.MediaFlyoutAcrylicWindowEnabled);
+    }
+
+    internal Rect? GetVisibleVolumeFlyoutRect()
+    {
+        if (volumeMixerWindow == null || !volumeMixerWindow.IsVisible || volumeMixerWindow.Opacity <= 0.05)
+            return null;
+
+        double h = volumeMixerWindow.ActualHeight > 0 ? volumeMixerWindow.ActualHeight : volumeMixerWindow.Height;
+        double w = volumeMixerWindow.ActualWidth > 0 ? volumeMixerWindow.ActualWidth : volumeMixerWindow.Width;
+        return new Rect(volumeMixerWindow.Left, volumeMixerWindow.Top, w, h);
+    }
+
+    internal void SyncDeviceSwitchFlyoutPosition()
+    {
+        _deviceSwitchWindow?.SyncPositionWithStack();
     }
 
     private void MediaFlyoutCloseButton_Click(object sender, RoutedEventArgs e)

@@ -89,14 +89,7 @@ public partial class VolumeMixerWindow : MicaWindow
             });
 
             _isHiding = false;
-            if (SettingsManager.Current.VolumeMixerAcrylicWindowEnabled)
-            {
-                WindowBlurHelper.EnableBlur(this);
-            }
-            else
-            {
-                WindowBlurHelper.DisableBlur(this);
-            }
+            WindowBlurHelper.ApplyUnifiedFlyoutStyle(this, SettingsManager.Current.VolumeMixerAcrylicWindowEnabled);
 
             // refresh all data
             ViewModel.OnPollTick(null, EventArgs.Empty);
@@ -354,6 +347,7 @@ public partial class VolumeMixerWindow : MicaWindow
             Top = targetTop;
             Width = _mainWindow.Width;
             SyncChevronAngleImmediate(ViewModel.IsExpanded);
+            _mainWindow.SyncDeviceSwitchFlyoutPosition();
         });
     }
 
