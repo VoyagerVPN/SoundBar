@@ -1295,7 +1295,9 @@ public partial class MainWindow : MicaWindow
         {
             int extraWidth = SettingsManager.Current.RepeatEnabled ? 36 : 0;
             extraWidth += SettingsManager.Current.ShuffleEnabled ? 36 : 0;
-            extraWidth += SettingsManager.Current.PlayerInfoEnabled ? 90 : 0;
+            extraWidth += SettingsManager.Current.PlayerInfoEnabled ? 96 : 0;
+            if (SettingsManager.Current.PanoIntegrationEnabled && SettingsManager.Current.PanoPositionInFlyout == 0)
+                extraWidth += 36;
             // keep minimum width at 72 even if all extra features are disabled to prevent the widget from being too small
             extraWidth = Math.Max(extraWidth, 72);
 
@@ -1356,17 +1358,10 @@ public partial class MainWindow : MicaWindow
         _alwaysDisplay = SettingsManager.Current.MediaFlyoutAlwaysDisplay;
     }
 
-    private async void MediaIdButton_Click(object sender, RoutedEventArgs e)
+    private void MediaIdButton_Click(object sender, RoutedEventArgs e)
     {
         if (!SettingsManager.Current.PlayerInfoEnabled || SettingsManager.Current.CompactLayout) return;
         e.Handled = true;
-
-        if (e.OriginalSource is ToggleButton dropdownButton)
-        {
-            ShowSessionSwitcherMenu();
-            return;
-        }
-
         _ = TryOpenMediaPlayerAsync();
     }
 

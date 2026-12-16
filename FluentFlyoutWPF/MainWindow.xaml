@@ -273,18 +273,18 @@
                                 </controls:Button>
                             </StackPanel>
                                 
-                            <ui:SplitButton Name="MediaIdButton" Grid.Column="1" Padding="0" Height="28" Width="Auto" MaxWidth="90"
-                                            Margin="8,0,0,0"
-                                            Background="Transparent"
-                                            BorderThickness="0"
-                                            HorizontalAlignment="Right"
-                                            VerticalAlignment="Center"
-                                            Click="MediaIdButton_Click">
-                                <StackPanel Orientation="Horizontal" Margin="4,0">
+                            <controls:Button Name="MediaIdButton" Grid.Column="1" Padding="4,2" Height="28" Width="Auto" MaxWidth="92"
+                                             Margin="6,0,0,0"
+                                             Style="{StaticResource MicaWPF.Styles.TransparentButton}"
+                                             HorizontalAlignment="Right"
+                                             VerticalAlignment="Center"
+                                             Focusable="False"
+                                             Click="MediaIdButton_Click">
+                                <StackPanel Orientation="Horizontal">
                                     <Image x:Name="MediaIdIcon" Width="14" Height="14"/>
-                                    <TextBlock Name="MediaId" VerticalAlignment="Center" FontSize="10" Width="Auto" MaxWidth="48" Margin="4,0,0,0" FontWeight="Regular" Opacity="0.5" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Name="MediaId" VerticalAlignment="Center" FontSize="10" Width="Auto" MaxWidth="62" Margin="4,0,0,0" FontWeight="Regular" Opacity="0.6" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
-                            </ui:SplitButton>
+                            </controls:Button>
                                 
                             </Grid>
                         </StackPanel>

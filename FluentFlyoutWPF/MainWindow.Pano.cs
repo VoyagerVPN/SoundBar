@@ -43,6 +43,7 @@ public partial class MainWindow
     {
         _panoMonitor?.RequestRefresh();
         ApplyPanoStatusToUi(_panoMonitor?.CurrentStatus ?? PanoStatusSnapshot.Disabled);
+        UpdateUILayout();
     }
 
     internal void OnPanoExecutablePathChanged()
