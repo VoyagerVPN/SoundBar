@@ -311,4 +311,24 @@
     <system:String x:Key="TrayIcon_ShowFlyout">Показать Flyout</system:String>
     <system:String x:Key="TrayIcon_PlaybackDevice">Устройство воспроизведения</system:String>
     <system:String x:Key="TrayIcon_RecordingDevice">Устройство звукозаписи</system:String>
+    <system:String x:Key="AudioSwitch_PageTitle">Аудиоустройства</system:String>
+    <system:String x:Key="AudioSwitch_PageDescription">Выберите устройства воспроизведения и звукозаписи для быстрого переключения по горячим клавишам и задайте свои названия.</system:String>
+    <system:String x:Key="AudioSwitch_PlaybackTab">Воспроизведение</system:String>
+    <system:String x:Key="AudioSwitch_RecordingTab">Устройства звукозаписи</system:String>
+    <system:String x:Key="AudioSwitch_Refresh">Обновить</system:String>
+    <system:String x:Key="AudioSwitch_HotkeyTitle">Горячая клавиша переключения</system:String>
+    <system:String x:Key="AudioSwitch_HotkeyHint">Нажмите на кнопку и введите сочетание клавиш</system:String>
+    <system:String x:Key="AudioSwitch_PressKeys">Нажмите клавиши...</system:String>
+    <system:String x:Key="AudioSwitch_HotkeyConflict">Эта комбинация уже занята другим приложением</system:String>
+    <system:String x:Key="AudioSwitch_SyncCommsTitle">Синхронизировать устройство связи</system:String>
+    <system:String x:Key="AudioSwitch_SyncCommsDescription">Переключать устройство связи по умолчанию вместе с основным</system:String>
+    <system:String x:Key="AudioSwitch_GroupSelected">Выбранные</system:String>
+    <system:String x:Key="AudioSwitch_GroupConnected">Подсоединённые</system:String>
+    <system:String x:Key="AudioSwitch_GroupDisconnected">Отсоединённые</system:String>
+    <system:String x:Key="AudioSwitch_GroupEmpty">Нет устройств</system:String>
+    <system:String x:Key="AudioSwitch_AliasPlaceholder">Своё название...</system:String>
+    <system:String x:Key="AudioSwitch_ActiveBadge">Активно</system:String>
+    <system:String x:Key="AudioSwitch_SwitchNow">Выбрать</system:String>
+    <system:String x:Key="AudioSwitch_PlaybackFlyoutTitle">Устройство воспроизведения</system:String>
+    <system:String x:Key="AudioSwitch_RecordingFlyoutTitle">Устройство звукозаписи</system:String>
 </ResourceDictionary>

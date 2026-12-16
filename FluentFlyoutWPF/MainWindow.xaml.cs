@@ -1534,6 +1534,7 @@ public partial class MainWindow : MicaWindow
             mediaManager.OnAnySessionClosed -= MediaManager_OnAnySessionClosed;
 
             DisposeHeadsetControls();
+            DisposeAudioSwitcher();
 
             // dispose managed resources
             _positionTimer?.Change(Timeout.Infinite, Timeout.Infinite);
@@ -1741,6 +1742,15 @@ public partial class MainWindow : MicaWindow
 
     private nint WndProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
     {
+        if (msg == FluentFlyout.Classes.AudioSwitcher.GlobalHotkeyManager.WmHotKey)
+        {
+            if (HandleAudioSwitchHotKey(wParam.ToInt32()))
+            {
+                handled = true;
+                return IntPtr.Zero;
+            }
+        }
+
         // detect key presses from both keyboard hook and shell hook to show flyouts
         if (msg == WM_SHELLHOOK && wParam == HSHELL_APPCOMMAND)
         {
@@ -1950,6 +1960,7 @@ public partial class MainWindow : MicaWindow
         BitmapHelper.GetDominantColors(1);
         volumeMixerWindow = new VolumeMixerWindow();
         taskbarWindow = new TaskbarWindow();
+        InitializeAudioSwitcher();
         UpdateTaskbar();
     }
 

@@ -62,6 +62,7 @@
 				<ui:NavigationViewItem Content="{DynamicResource HomeTitle}" Icon="{ui:SymbolIcon Home24}" TargetPageType="{x:Type pages:HomePage}" />
 				<ui:NavigationViewItem Content="{DynamicResource MediaFlyoutTitle}" Icon="{ui:SymbolIcon VideoPlayPause24}" TargetPageType="{x:Type pages:MediaFlyoutPage}" />
 				<ui:NavigationViewItem Content="{DynamicResource VolumeFlyoutTitle}" Icon="{ui:SymbolIcon Speaker224}" TargetPageType="{x:Type pages:VolumeMixerPage}" />
+				<ui:NavigationViewItem Content="{DynamicResource AudioSwitch_PageTitle}" Icon="{ui:SymbolIcon Headphones24}" TargetPageType="{x:Type pages:AudioDevicesPage}" />
 				<ui:NavigationViewItem Content="{DynamicResource TaskbarWidgetCustomizationTitle}" Icon="{ui:SymbolIcon TextboxAlignBottom24}" TargetPageType="{x:Type pages:TaskbarWidgetPage}" />
 				<ui:NavigationViewItem Content="{DynamicResource SystemSettingsTitle}" Icon="{ui:SymbolIcon Settings24}" TargetPageType="{x:Type pages:SystemPage}" />
 			</ui:NavigationView.MenuItems>

@@ -315,4 +315,24 @@ You can help contribute translations on</System:String>
     <System:String x:Key="TrayIcon_ShowFlyout">Show Flyout</System:String>
     <System:String x:Key="TrayIcon_PlaybackDevice">Playback Device</System:String>
     <System:String x:Key="TrayIcon_RecordingDevice">Recording Device</System:String>
+    <System:String x:Key="AudioSwitch_PageTitle">Audio Devices</System:String>
+    <System:String x:Key="AudioSwitch_PageDescription">Select playback and recording devices for quick hotkey cycling and set custom display names.</System:String>
+    <System:String x:Key="AudioSwitch_PlaybackTab">Playback</System:String>
+    <System:String x:Key="AudioSwitch_RecordingTab">Recording</System:String>
+    <System:String x:Key="AudioSwitch_Refresh">Refresh</System:String>
+    <System:String x:Key="AudioSwitch_HotkeyTitle">Switch Hotkey</System:String>
+    <System:String x:Key="AudioSwitch_HotkeyHint">Click the button and press a key combination</System:String>
+    <System:String x:Key="AudioSwitch_PressKeys">Press keys...</System:String>
+    <System:String x:Key="AudioSwitch_HotkeyConflict">This hotkey is already in use by another application</System:String>
+    <System:String x:Key="AudioSwitch_SyncCommsTitle">Sync Communications Device</System:String>
+    <System:String x:Key="AudioSwitch_SyncCommsDescription">Also switch the default communications device together with the main device</System:String>
+    <System:String x:Key="AudioSwitch_GroupSelected">Selected</System:String>
+    <System:String x:Key="AudioSwitch_GroupConnected">Connected</System:String>
+    <System:String x:Key="AudioSwitch_GroupDisconnected">Disconnected</System:String>
+    <System:String x:Key="AudioSwitch_GroupEmpty">No devices</System:String>
+    <System:String x:Key="AudioSwitch_AliasPlaceholder">Custom name...</System:String>
+    <System:String x:Key="AudioSwitch_ActiveBadge">Active</System:String>
+    <System:String x:Key="AudioSwitch_SwitchNow">Use</System:String>
+    <System:String x:Key="AudioSwitch_PlaybackFlyoutTitle">Playback Device</System:String>
+    <System:String x:Key="AudioSwitch_RecordingFlyoutTitle">Recording Device</System:String>
 </ResourceDictionary>

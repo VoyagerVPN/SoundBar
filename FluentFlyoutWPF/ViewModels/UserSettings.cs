@@ -3,6 +3,7 @@
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using FluentFlyout.Classes;
+using FluentFlyout.Classes.AudioSwitcher;
 using FluentFlyout.Classes.Settings;
 using FluentFlyout.Classes.Utils;
 using FluentFlyout.Controls;
@@ -1160,4 +1161,14 @@ public partial class UserSettings : ObservableObject
         // re-enable native volume flyout
         VolumeMixerWindow.ShowVolumeOsd();
     }
+
+    // Audio Device Switcher (SoundSwitch replacement)
+    public List<string> AudioSwitchPlaybackIds { get; set; } = [];
+    public List<string> AudioSwitchRecordingIds { get; set; } = [];
+    public List<AudioDeviceAlias> AudioDeviceAliases { get; set; } = [];
+    public GlobalHotkeyConfig AudioSwitchPlaybackHotkey { get; set; } = GlobalHotkeyConfig.DefaultPlayback();
+    public GlobalHotkeyConfig AudioSwitchRecordingHotkey { get; set; } = GlobalHotkeyConfig.DefaultRecording();
+
+    [ObservableProperty]
+    private bool _audioSwitchSyncCommunications = true;
 }

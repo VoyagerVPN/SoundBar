@@ -1,0 +1,288 @@
+// Copyright (c) 2024-2026 SoundBar
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using FluentFlyout.Classes.AudioSwitcher;
+using FluentFlyout.Classes.Settings;
+using FluentFlyoutWPF.Classes;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Wpf.Ui.Controls;
+using TextBlock = System.Windows.Controls.TextBlock;
+using TextBox = Wpf.Ui.Controls.TextBox;
+
+namespace FluentFlyoutWPF.Pages;
+
+public partial class AudioDevicesPage : Page
+{
+    private AudioDeviceKind _activeKind = AudioDeviceKind.Playback;
+    private bool _isCapturingHotkey;
+    private bool _suppressEvents;
+
+    public AudioDevicesPage()
+    {
+        InitializeComponent();
+        DataContext = SettingsManager.Current;
+        Loaded += (_, _) => RefreshUi();
+    }
+
+    private GlobalHotkeyConfig CurrentHotkey => _activeKind == AudioDeviceKind.Playback
+        ? SettingsManager.Current.AudioSwitchPlaybackHotkey
+        : SettingsManager.Current.AudioSwitchRecordingHotkey;
+
+    private void Tab_Checked(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded)
+            return;
+
+        _activeKind = RecordingTabButton.IsChecked == true
+            ? AudioDeviceKind.Recording
+            : AudioDeviceKind.Playback;
+        _isCapturingHotkey = false;
+        RefreshUi();
+    }
+
+    private void RefreshButton_Click(object sender, RoutedEventArgs e) => RefreshUi();
+
+    private void RefreshUi()
+    {
+        _suppressEvents = true;
+        try
+        {
+            var hotkey = CurrentHotkey;
+            HotkeyCaptureButton.Content = hotkey.ToDisplayString();
+            HotkeyEnabledSwitch.IsChecked = hotkey.Enabled;
+            HotkeyStatusText.Text = TryFindResource("AudioSwitch_HotkeyHint")?.ToString() ?? "Click and press key combination";
+        }
+        finally
+        {
+            _suppressEvents = false;
+        }
+
+        SelectedDevicesPanel.Children.Clear();
+        ConnectedDevicesPanel.Children.Clear();
+        DisconnectedDevicesPanel.Children.Clear();
+
+        var mainWindow = Application.Current.MainWindow as MainWindow;
+        var service = mainWindow?.AudioSwitchService ?? new AudioSwitchService();
+        var devices = service.GetDevices(_activeKind);
+
+        var selected = devices.Where(d => d.IsSelected).ToList();
+        var connected = devices.Where(d => !d.IsSelected && d.IsConnected).ToList();
+        var disconnected = devices.Where(d => !d.IsSelected && !d.IsConnected).ToList();
+
+        PopulateGroup(SelectedDevicesPanel, selected, service);
+        PopulateGroup(ConnectedDevicesPanel, connected, service);
+        PopulateGroup(DisconnectedDevicesPanel, disconnected, service);
+    }
+
+    private void PopulateGroup(StackPanel panel, IReadOnlyList<AudioDeviceEntry> devices, AudioSwitchService service)
+    {
+        if (devices.Count == 0)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = TryFindResource("AudioSwitch_GroupEmpty")?.ToString() ?? "No devices",
+                Opacity = 0.5,
+                Margin = new Thickness(4, 2, 0, 6)
+            });
+            return;
+        }
+
+        foreach (var device in devices)
+        {
+            var card = new Card
+            {
+                Margin = new Thickness(0, 0, 0, 6),
+                Padding = new Thickness(12, 10, 12, 10)
+            };
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var checkBox = new CheckBox
+            {
+                IsChecked = device.IsSelected,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 10, 0)
+            };
+            checkBox.Checked += (_, _) =>
+            {
+                AudioSwitchService.SetDeviceSelected(device, true);
+                RefreshUi();
+            };
+            checkBox.Unchecked += (_, _) =>
+            {
+                AudioSwitchService.SetDeviceSelected(device, false);
+                RefreshUi();
+            };
+            Grid.SetColumn(checkBox, 0);
+            grid.Children.Add(checkBox);
+
+            var icon = new SymbolIcon
+            {
+                Symbol = device.Kind == AudioDeviceKind.Recording
+                    ? SymbolRegular.Mic24
+                    : device.EndpointType switch
+                    {
+                        AudioEndpointType.Headphones => SymbolRegular.Headphones24,
+                        AudioEndpointType.DigitalDisplay => SymbolRegular.Desktop24,
+                        _ => SymbolRegular.Speaker224
+                    },
+                FontSize = 20,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 10, 0),
+                Opacity = device.IsConnected ? 1.0 : 0.45
+            };
+            Grid.SetColumn(icon, 1);
+            grid.Children.Add(icon);
+
+            var nameStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+            nameStack.Children.Add(new TextBlock
+            {
+                Text = device.DisplayName,
+                FontWeight = device.IsDefault ? FontWeights.SemiBold : FontWeights.Normal,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Opacity = device.IsConnected ? 1.0 : 0.55
+            });
+            if (!string.IsNullOrWhiteSpace(device.CustomName) && !string.Equals(device.CustomName, device.SystemName, StringComparison.Ordinal))
+            {
+                nameStack.Children.Add(new TextBlock
+                {
+                    Text = device.SystemName,
+                    FontSize = 11,
+                    Opacity = 0.55,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+            }
+            Grid.SetColumn(nameStack, 2);
+            grid.Children.Add(nameStack);
+
+            var aliasBox = new TextBox
+            {
+                Text = device.CustomName,
+                PlaceholderText = TryFindResource("AudioSwitch_AliasPlaceholder")?.ToString() ?? "Custom name...",
+                ClearButtonEnabled = true,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            aliasBox.LostFocus += (_, _) =>
+            {
+                if (!string.Equals(aliasBox.Text?.Trim() ?? string.Empty, device.CustomName, StringComparison.Ordinal))
+                {
+                    AudioSwitchService.SetDeviceAlias(device.Id, device.SystemName, aliasBox.Text ?? string.Empty);
+                    RefreshUi();
+                }
+            };
+            Grid.SetColumn(aliasBox, 3);
+            grid.Children.Add(aliasBox);
+
+            if (device.IsConnected)
+            {
+                var activateBtn = new Wpf.Ui.Controls.Button
+                {
+                    Content = device.IsDefault
+                        ? (TryFindResource("AudioSwitch_ActiveBadge")?.ToString() ?? "Active")
+                        : (TryFindResource("AudioSwitch_SwitchNow")?.ToString() ?? "Use"),
+                    Appearance = device.IsDefault ? ControlAppearance.Primary : ControlAppearance.Secondary,
+                    IsEnabled = !device.IsDefault,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    MinWidth = 76
+                };
+                activateBtn.Click += (_, _) =>
+                {
+                    service.SwitchToDevice(device.Id, device.Kind);
+                    RefreshUi();
+                };
+                Grid.SetColumn(activateBtn, 4);
+                grid.Children.Add(activateBtn);
+            }
+
+            card.Content = grid;
+            panel.Children.Add(card);
+        }
+    }
+
+    private void HotkeyCaptureButton_Click(object sender, RoutedEventArgs e)
+    {
+        _isCapturingHotkey = true;
+        HotkeyCaptureButton.Content = TryFindResource("AudioSwitch_PressKeys")?.ToString() ?? "Press keys...";
+        HotkeyCaptureButton.Focus();
+    }
+
+    private void HotkeyCaptureButton_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (!_isCapturingHotkey)
+            return;
+
+        _isCapturingHotkey = false;
+        HotkeyCaptureButton.Content = CurrentHotkey.ToDisplayString();
+    }
+
+    private void HotkeyCaptureButton_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (!_isCapturingHotkey)
+            return;
+
+        e.Handled = true;
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        if (key == Key.Escape)
+        {
+            _isCapturingHotkey = false;
+            HotkeyCaptureButton.Content = CurrentHotkey.ToDisplayString();
+            return;
+        }
+
+        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt
+            or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin)
+        {
+            return;
+        }
+
+        int vk = KeyInterop.VirtualKeyFromKey(key);
+        if (vk <= 0)
+            return;
+
+        var mods = Keyboard.Modifiers;
+        var hotkey = CurrentHotkey;
+        hotkey.Ctrl = mods.HasFlag(ModifierKeys.Control);
+        hotkey.Alt = mods.HasFlag(ModifierKeys.Alt);
+        hotkey.Shift = mods.HasFlag(ModifierKeys.Shift);
+        hotkey.Win = mods.HasFlag(ModifierKeys.Windows);
+        hotkey.VirtualKey = vk;
+
+        _isCapturingHotkey = false;
+        SettingsManager.SaveSettings();
+        ApplyHotkeys();
+        RefreshUi();
+    }
+
+    private void HotkeyEnabledSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppressEvents)
+            return;
+
+        CurrentHotkey.Enabled = HotkeyEnabledSwitch.IsChecked == true;
+        SettingsManager.SaveSettings();
+        ApplyHotkeys();
+    }
+
+    private void ApplyHotkeys()
+    {
+        if (Application.Current.MainWindow is MainWindow mainWindow)
+        {
+            var (playbackOk, recordingOk) = mainWindow.ReapplyAudioSwitchHotkeys();
+            bool ok = _activeKind == AudioDeviceKind.Playback ? playbackOk : recordingOk;
+            if (!ok && CurrentHotkey.Enabled)
+            {
+                HotkeyStatusText.Text = TryFindResource("AudioSwitch_HotkeyConflict")?.ToString()
+                    ?? "Hotkey is already in use by another app";
+            }
+        }
+    }
+}

@@ -1,0 +1,71 @@
+<Page x:Class="FluentFlyoutWPF.Pages.AudioDevicesPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      mc:Ignorable="d"
+      d:DesignHeight="800" d:DesignWidth="800"
+      Title="AudioDevicesPage"
+      Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+
+    <StackPanel MaxWidth="1000" Margin="16">
+        <DockPanel Margin="0,0,0,16">
+            <TextBlock Text="{DynamicResource AudioSwitch_PageTitle}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <ui:Button DockPanel.Dock="Right" HorizontalAlignment="Right" Appearance="Secondary" Click="RefreshButton_Click">
+                <StackPanel Orientation="Horizontal">
+                    <ui:SymbolIcon Symbol="ArrowClockwise20" Margin="0,0,6,0" />
+                    <TextBlock Text="{DynamicResource AudioSwitch_Refresh}" />
+                </StackPanel>
+            </ui:Button>
+        </DockPanel>
+
+        <TextBlock Text="{DynamicResource AudioSwitch_PageDescription}" FontSize="14" Opacity="0.75" TextWrapping="Wrap" Margin="0,0,0,16" />
+
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+            <RadioButton x:Name="PlaybackTabButton" Content="{DynamicResource AudioSwitch_PlaybackTab}" IsChecked="True"
+                         GroupName="AudioSwitchTabs" Margin="0,0,12,0" Checked="Tab_Checked" />
+            <RadioButton x:Name="RecordingTabButton" Content="{DynamicResource AudioSwitch_RecordingTab}"
+                         GroupName="AudioSwitchTabs" Checked="Tab_Checked" />
+        </StackPanel>
+
+        <!-- Hotkey & Sync Card -->
+        <ui:Card Margin="0,0,0,16" Padding="16">
+            <StackPanel>
+                <DockPanel Margin="0,0,0,12">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource AudioSwitch_HotkeyTitle}" FontSize="14" FontWeight="Medium" />
+                        <TextBlock x:Name="HotkeyStatusText" Text="{DynamicResource AudioSwitch_HotkeyHint}" FontSize="12" Opacity="0.6" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <ui:Button x:Name="HotkeyCaptureButton" MinWidth="150" Margin="0,0,12,0"
+                                   Click="HotkeyCaptureButton_Click" PreviewKeyDown="HotkeyCaptureButton_PreviewKeyDown"
+                                   LostFocus="HotkeyCaptureButton_LostFocus" />
+                        <ui:ToggleSwitch x:Name="HotkeyEnabledSwitch" Checked="HotkeyEnabledSwitch_Changed" Unchecked="HotkeyEnabledSwitch_Changed" />
+                    </StackPanel>
+                </DockPanel>
+
+                <DockPanel>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource AudioSwitch_SyncCommsTitle}" FontSize="14" FontWeight="Medium" />
+                        <TextBlock Text="{DynamicResource AudioSwitch_SyncCommsDescription}" FontSize="12" Opacity="0.6" />
+                    </StackPanel>
+                    <ui:ToggleSwitch x:Name="SyncCommsSwitch" DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                     IsChecked="{Binding AudioSwitchSyncCommunications, Mode=TwoWay}" />
+                </DockPanel>
+            </StackPanel>
+        </ui:Card>
+
+        <!-- Selected Group -->
+        <TextBlock Text="{DynamicResource AudioSwitch_GroupSelected}" FontSize="14" FontWeight="SemiBold" Margin="0,4,0,6" />
+        <StackPanel x:Name="SelectedDevicesPanel" Margin="0,0,0,14" />
+
+        <!-- Connected Group -->
+        <TextBlock Text="{DynamicResource AudioSwitch_GroupConnected}" FontSize="14" FontWeight="SemiBold" Margin="0,4,0,6" />
+        <StackPanel x:Name="ConnectedDevicesPanel" Margin="0,0,0,14" />
+
+        <!-- Disconnected Group -->
+        <TextBlock Text="{DynamicResource AudioSwitch_GroupDisconnected}" FontSize="14" FontWeight="SemiBold" Margin="0,4,0,6" />
+        <StackPanel x:Name="DisconnectedDevicesPanel" Margin="0,0,0,24" />
+    </StackPanel>
+</Page>

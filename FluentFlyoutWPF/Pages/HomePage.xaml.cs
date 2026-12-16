@@ -29,6 +29,9 @@ public partial class HomePage : Page
     private void VolumeFlyout_Click(object sender, RoutedEventArgs e) =>
         SettingsWindow.NavigateToPage(typeof(VolumeMixerPage));
 
+    private void AudioDevices_Click(object sender, RoutedEventArgs e) =>
+        SettingsWindow.NavigateToPage(typeof(AudioDevicesPage));
+
     private void TaskbarWidget_Click(object sender, RoutedEventArgs e) =>
         SettingsWindow.NavigateToPage(typeof(TaskbarWidgetPage));
 
