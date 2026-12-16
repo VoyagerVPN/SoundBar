@@ -228,6 +228,11 @@ hides repeat, shuffle and player info</System:String>
     <System:String x:Key="AudioSwitch_GroupDisconnected">Disconnected</System:String>
     <System:String x:Key="AudioSwitch_GroupEmpty">No devices</System:String>
     <System:String x:Key="AudioSwitch_AliasPlaceholder">Custom name...</System:String>
+    <System:String x:Key="AudioSwitch_IconTypeTooltip">Device icon type</System:String>
+    <System:String x:Key="AudioSwitch_IconAuto">Auto</System:String>
+    <System:String x:Key="AudioSwitch_IconSpeakers">Speakers</System:String>
+    <System:String x:Key="AudioSwitch_IconHeadphones">Headphones</System:String>
+    <System:String x:Key="AudioSwitch_IconMonitor">Monitor</System:String>
     <System:String x:Key="AudioSwitch_ActiveBadge">Active</System:String>
     <System:String x:Key="AudioSwitch_SwitchNow">Use</System:String>
     <System:String x:Key="AudioSwitch_PlaybackFlyoutTitle">Playback Device</System:String>

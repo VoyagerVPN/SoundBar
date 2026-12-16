@@ -229,6 +229,11 @@
     <system:String x:Key="AudioSwitch_GroupDisconnected">Отсоединённые</system:String>
     <system:String x:Key="AudioSwitch_GroupEmpty">Нет устройств</system:String>
     <system:String x:Key="AudioSwitch_AliasPlaceholder">Своё название...</system:String>
+    <system:String x:Key="AudioSwitch_IconTypeTooltip">Тип иконки устройства</system:String>
+    <system:String x:Key="AudioSwitch_IconAuto">Авто</system:String>
+    <system:String x:Key="AudioSwitch_IconSpeakers">Колонки</system:String>
+    <system:String x:Key="AudioSwitch_IconHeadphones">Наушники</system:String>
+    <system:String x:Key="AudioSwitch_IconMonitor">Монитор</system:String>
     <system:String x:Key="AudioSwitch_ActiveBadge">Активно</system:String>
     <system:String x:Key="AudioSwitch_SwitchNow">Выбрать</system:String>
     <system:String x:Key="AudioSwitch_PlaybackFlyoutTitle">Устройство воспроизведения</system:String>

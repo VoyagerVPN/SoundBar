@@ -63,7 +63,7 @@ internal sealed class AudioSwitchService
                     string customName = aliasesById.TryGetValue(id, out var alias) ? alias.Alias : string.Empty;
                     AudioEndpointType endpointType = kind == AudioDeviceKind.Recording
                         ? AudioEndpointType.Other
-                        : DetectEndpointType(device);
+                        : (alias?.IconOverride ?? DetectEndpointType(device));
 
                     if (alias != null && !string.Equals(alias.LastKnownSystemName, systemName, StringComparison.Ordinal))
                         alias.LastKnownSystemName = systemName;
@@ -104,7 +104,7 @@ internal sealed class AudioSwitchService
                 IsConnected: false,
                 IsSelected: true,
                 IsDefault: false,
-                EndpointType: AudioEndpointType.Other));
+                EndpointType: alias?.IconOverride ?? AudioEndpointType.Other));
         }
 
         return entries;
@@ -187,6 +187,27 @@ internal sealed class AudioSwitchService
         SettingsManager.SaveSettings();
     }
 
+    public static AudioEndpointType? GetDeviceIconOverride(string? deviceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId))
+            return null;
+
+        return SettingsManager.Current.AudioDeviceAliases
+            .FirstOrDefault(a => string.Equals(a.DeviceId, deviceId, StringComparison.OrdinalIgnoreCase))
+            ?.IconOverride;
+    }
+
+    public static void SetDeviceIconOverride(string deviceId, string systemName, AudioEndpointType? iconOverride)
+    {
+        var record = EnsureAliasRecord(deviceId, systemName);
+        record.IconOverride = iconOverride;
+        record.LastKnownSystemName = systemName;
+        SettingsManager.SaveSettings();
+    }
+
+    public static AudioEndpointType ResolveEndpointType(string? deviceId, AudioEndpointType detectedType) =>
+        GetDeviceIconOverride(deviceId) ?? detectedType;
+
     private static AudioDeviceAlias EnsureAliasRecord(string deviceId, string systemName)
     {
         var list = SettingsManager.Current.AudioDeviceAliases;
@@ -237,15 +258,6 @@ internal sealed class AudioSwitchService
         catch
         {
             // Ignore form factor read errors.
-        }
-
-        string name = SafeFriendlyName(device);
-        if (name.Contains("headphone", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("headset", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("наушник", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("earbud", StringComparison.OrdinalIgnoreCase))
-        {
-            return AudioEndpointType.Headphones;
         }
 
         return AudioEndpointType.Speakers;

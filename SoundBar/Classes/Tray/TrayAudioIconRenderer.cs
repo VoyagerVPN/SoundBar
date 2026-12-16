@@ -18,8 +18,11 @@ internal readonly record struct TrayIconRenderKey(
     int PixelSize);
 
 /// <summary>
-/// Renders a pixel-exact Windows 11 tray icon at the monitor's exact DPI-scaled SM_CXSMICON size
-/// using Segoe Fluent Icons (including Windows 11's two-layer inactive/active volume arcs).
+/// Renders a pixel-exact Windows 11 tray icon at the taskbar's native DPI-scaled SM_CXSMICON size
+/// using Segoe Fluent Icons:
+/// - Speakers: native Volume0..Volume3 with two-layer inactive/active arcs + native Mute glyph.
+/// - Headphones: native Headphone glyph with 3-level two-layer volume bars inside the arch + Mute cross.
+/// - Monitor: native TVMonitor glyph + Mute cross.
 /// </summary>
 internal sealed class TrayAudioIconRenderer
 {
@@ -78,19 +81,17 @@ internal sealed class TrayAudioIconRenderer
         var fgColor = isDarkTaskbar
             ? Color.FromRgb(0xFF, 0xFF, 0xFF)
             : Color.FromRgb(0x11, 0x18, 0x27);
-        var inactiveArcColor = isDarkTaskbar
+        var inactiveColor = isDarkTaskbar
             ? Color.FromArgb(0x58, 0xFF, 0xFF, 0xFF)
             : Color.FromArgb(0x52, 0x11, 0x18, 0x27);
-        var dimmedFgColor = isDarkTaskbar
-            ? Color.FromArgb(0x96, 0xFF, 0xFF, 0xFF)
-            : Color.FromArgb(0x96, 0x11, 0x18, 0x27);
 
         string glyph = ResolveGlyph(endpointType, bucket, isMuted);
-        bool showOverlayMuteCross = isMuted && endpointType is AudioEndpointType.Headphones or AudioEndpointType.DigitalDisplay;
-        bool isSpeakerWithVolume = endpointType is not (AudioEndpointType.Headphones or AudioEndpointType.DigitalDisplay) && !isMuted;
+        bool isSpeaker = endpointType is not (AudioEndpointType.Headphones or AudioEndpointType.DigitalDisplay);
 
-        var fgBrush = new SolidColorBrush(showOverlayMuteCross ? dimmedFgColor : fgColor);
+        var fgBrush = new SolidColorBrush(fgColor);
         fgBrush.Freeze();
+        var inactiveBrush = new SolidColorBrush(inactiveColor);
+        inactiveBrush.Freeze();
 
         var dv = new DrawingVisual();
         TextOptions.SetTextRenderingMode(dv, TextRenderingMode.Grayscale);
@@ -101,18 +102,16 @@ internal sealed class TrayAudioIconRenderer
         {
             double emSize = iconSize;
 
-            // Match Windows 11 taskbar volume icon: faint Volume3 background arcs behind active level
-            if (isSpeakerWithVolume && bucket < 3)
+            // Speakers: Windows 11 two-layer faint Volume3 background arcs behind active level
+            if (isSpeaker && !isMuted && bucket < 3)
             {
-                var bgArcBrush = new SolidColorBrush(inactiveArcColor);
-                bgArcBrush.Freeze();
                 var bgText = new FormattedText(
                     "\uE995",
                     CultureInfo.InvariantCulture,
                     FlowDirection.LeftToRight,
                     FluentTypeface,
                     emSize,
-                    bgArcBrush,
+                    inactiveBrush,
                     1.0);
                 dc.DrawText(bgText, new Point((iconSize - bgText.Width) / 2.0, (iconSize - bgText.Height) / 2.0));
             }
@@ -130,18 +129,13 @@ internal sealed class TrayAudioIconRenderer
             double y = (iconSize - text.Height) / 2.0;
             dc.DrawText(text, new Point(x, y));
 
-            if (showOverlayMuteCross)
+            if (endpointType == AudioEndpointType.Headphones)
             {
-                double s = iconSize / 16.0;
-                var redPen = new Pen(new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)), Math.Max(1.4, 1.5 * s))
-                {
-                    StartLineCap = PenLineCap.Round,
-                    EndLineCap = PenLineCap.Round,
-                };
-                redPen.Freeze();
-
-                dc.DrawLine(redPen, new Point(10.5 * s, 10.5 * s), new Point(14.8 * s, 14.8 * s));
-                dc.DrawLine(redPen, new Point(14.8 * s, 10.5 * s), new Point(10.5 * s, 14.8 * s));
+                DrawHeadphonesVolumeIndicator(dc, iconSize, bucket, isMuted, fgBrush, inactiveBrush);
+            }
+            else if (endpointType == AudioEndpointType.DigitalDisplay && isMuted)
+            {
+                DrawCenteredMuteCross(dc, iconSize, fgBrush);
             }
         }
 
@@ -152,6 +146,53 @@ internal sealed class TrayAudioIconRenderer
         _lastKey = key;
         _lastBitmap = rtb;
         return rtb;
+    }
+
+    private static void DrawHeadphonesVolumeIndicator(
+        DrawingContext dc,
+        int iconSize,
+        int bucket,
+        bool isMuted,
+        Brush activeBrush,
+        Brush inactiveBrush)
+    {
+        if (isMuted)
+        {
+            DrawCenteredMuteCross(dc, iconSize, activeBrush);
+            return;
+        }
+
+        // Draw 3 crisp ascending volume bars neatly centered inside the headphone arch
+        double s = iconSize / 16.0;
+        double barW = Math.Max(1.0, Math.Round(1.2 * s));
+        double bottomY = Math.Round(13.5 * s);
+        double[] xs = [Math.Round(5.8 * s), Math.Round(7.6 * s), Math.Round(9.4 * s)];
+        double[] heights = [Math.Max(2.0, Math.Round(2.6 * s)), Math.Max(3.0, Math.Round(4.4 * s)), Math.Max(4.0, Math.Round(6.2 * s))];
+
+        for (int i = 0; i < 3; i++)
+        {
+            Brush brush = bucket >= (i + 1) ? activeBrush : inactiveBrush;
+            double topY = bottomY - heights[i];
+            dc.DrawRectangle(brush, null, new Rect(xs[i], topY, barW, heights[i]));
+        }
+    }
+
+    private static void DrawCenteredMuteCross(DrawingContext dc, int iconSize, Brush fgBrush)
+    {
+        double s = iconSize / 16.0;
+        var pen = new Pen(fgBrush, Math.Max(1.2, 1.25 * s))
+        {
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round,
+        };
+        pen.Freeze();
+
+        // Crisp monochrome X centered inside the arch/display, matching Windows 11 native Mute style
+        double cx = iconSize / 2.0;
+        double cy = 10.5 * s;
+        double r = 2.2 * s;
+        dc.DrawLine(pen, new Point(cx - r, cy - r), new Point(cx + r, cy + r));
+        dc.DrawLine(pen, new Point(cx + r, cy - r), new Point(cx - r, cy + r));
     }
 
     internal static string ResolveGlyph(AudioEndpointType endpointType, int volumeBucket, bool isMuted)

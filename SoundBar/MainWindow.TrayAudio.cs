@@ -87,9 +87,7 @@ public partial class MainWindow
 
         int percent = (int)Math.Round(Math.Clamp(vm.MasterVolume, 0f, 1f) * 100f);
         bool isMuted = vm.IsMasterMuted || percent == 0;
-        string displayName = ResolveCurrentPlaybackDisplayName(vm.DeviceName);
-        AudioEndpointType endpointType = AudioDeviceMonitor.InferEndpointTypeFromName(displayName)
-            ?? vm.EndpointType;
+        var (displayName, endpointType) = ResolveCurrentPlaybackInfo(vm.DeviceName, vm.EndpointType);
 
         WindowsThemeDetector.GetWindowsTheme(out _, out var systemTheme);
         bool isDarkTaskbar = systemTheme == WindowsThemeDetector.ThemeMode.Dark;
@@ -103,21 +101,29 @@ public partial class MainWindow
             : TrayAudioLogic.FormatTooltip(displayName, percent, isMuted, mutedLabel);
     }
 
-    private string ResolveCurrentPlaybackDisplayName(string fallbackFriendlyName)
+    private (string DisplayName, AudioEndpointType EndpointType) ResolveCurrentPlaybackInfo(
+        string fallbackFriendlyName,
+        AudioEndpointType fallbackEndpointType)
     {
         try
         {
             var playbackDevices = AudioSwitchService.GetDevices(AudioDeviceKind.Playback);
-            var active = playbackDevices?.FirstOrDefault(d => d.IsDefault);
-            if (active != null && !string.IsNullOrWhiteSpace(active.DisplayName))
-                return active.DisplayName;
+            var active = playbackDevices.FirstOrDefault(d => d.IsDefault);
+            if (active != null)
+            {
+                string name = !string.IsNullOrWhiteSpace(active.DisplayName)
+                    ? active.DisplayName
+                    : fallbackFriendlyName;
+                return (string.IsNullOrWhiteSpace(name) ? "SoundBar" : name, active.EndpointType);
+            }
         }
         catch (Exception ex)
         {
-            Logger.Debug(ex, "Could not resolve playback alias for tray tooltip");
+            Logger.Debug(ex, "Could not resolve active playback device info for tray indicator");
         }
 
-        return string.IsNullOrWhiteSpace(fallbackFriendlyName) ? "SoundBar" : fallbackFriendlyName;
+        string fallback = string.IsNullOrWhiteSpace(fallbackFriendlyName) ? "SoundBar" : fallbackFriendlyName;
+        return (fallback, fallbackEndpointType);
     }
 
     private void OnTrayIconWheelScrolled(int wheelDelta, Rect iconScreenRectPx)
@@ -170,9 +176,7 @@ public partial class MainWindow
                     _trayVolumePopup = new TrayVolumePopupWindow();
                     _trayVolumePopup.PopupVisibilityChanged += _ => Dispatcher.InvokeAsync(RefreshTrayAudioIndicator);
                 }
-                string popupLabel = ResolveCurrentPlaybackDisplayName(vm.DeviceName);
-                AudioEndpointType popupEndpoint = AudioDeviceMonitor.InferEndpointTypeFromName(popupLabel)
-                    ?? vm.EndpointType;
+                var (popupLabel, popupEndpoint) = ResolveCurrentPlaybackInfo(vm.DeviceName, vm.EndpointType);
                 _trayVolumePopup.ShowVolume(
                     popupEndpoint,
                     popupLabel,

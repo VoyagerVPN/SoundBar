@@ -17,6 +17,7 @@ public sealed class AudioDeviceAlias
     public string DeviceId { get; set; } = string.Empty;
     public string Alias { get; set; } = string.Empty;
     public string LastKnownSystemName { get; set; } = string.Empty;
+    public AudioEndpointType? IconOverride { get; set; }
 }
 
 public sealed class GlobalHotkeyConfig

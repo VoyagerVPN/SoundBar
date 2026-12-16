@@ -1,8 +1,11 @@
 // Copyright (c) 2024-2026 SoundBar
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using FluentFlyout.Classes.AudioSwitcher;
+using FluentFlyout.Classes.Settings;
 using FluentFlyout.Classes.Tray;
 using FluentFlyoutWPF.Classes;
+using FluentFlyoutWPF.ViewModels;
 using Xunit;
 
 namespace SoundBar.Tests;
@@ -94,16 +97,34 @@ public sealed class TrayAudioLogicTests
         Assert.Equal(982, placement.Top);
     }
 
-    [Theory]
-    [InlineData("Наушники | Игра (BlackShark V3 Pro - Game)", AudioEndpointType.Headphones)]
-    [InlineData("Studio Wireless Headset", AudioEndpointType.Headphones)]
-    [InlineData("Наушники", AudioEndpointType.Headphones)]
-    [InlineData("DisplayPort Monitor Audio", AudioEndpointType.DigitalDisplay)]
-    [InlineData("Динамики (Razer Nommo Pro)", null)]
-    public void InferEndpointTypeFromName_DetectsHeadsetsReportingSpeakersFormFactor(
-        string deviceName,
-        AudioEndpointType? expected)
+    [Fact]
+    public void ResolveEndpointType_UsesExplicitIconOverrideWithoutHeuristics()
     {
-        Assert.Equal(expected, AudioDeviceMonitor.InferEndpointTypeFromName(deviceName));
+        var previous = SettingsManager.Current;
+        try
+        {
+            var settings = new UserSettings();
+            settings.AudioDeviceAliases.Add(new AudioDeviceAlias
+            {
+                DeviceId = "dev-headset",
+                Alias = "My Device",
+                IconOverride = AudioEndpointType.Headphones
+            });
+            settings.AudioDeviceAliases.Add(new AudioDeviceAlias
+            {
+                DeviceId = "dev-auto",
+                Alias = "Headphones Name Only",
+                IconOverride = null
+            });
+            SettingsManager.Current = settings;
+
+            Assert.Equal(AudioEndpointType.Headphones, AudioSwitchService.ResolveEndpointType("dev-headset", AudioEndpointType.Speakers));
+            Assert.Equal(AudioEndpointType.Speakers, AudioSwitchService.ResolveEndpointType("dev-auto", AudioEndpointType.Speakers));
+            Assert.Equal(AudioEndpointType.DigitalDisplay, AudioSwitchService.ResolveEndpointType("unknown-id", AudioEndpointType.DigitalDisplay));
+        }
+        finally
+        {
+            SettingsManager.Current = previous;
+        }
     }
 }

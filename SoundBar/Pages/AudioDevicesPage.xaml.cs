@@ -129,7 +129,8 @@ public partial class AudioDevicesPage : Page
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(175) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(165) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var checkBox = new CheckBox
@@ -190,6 +191,51 @@ public partial class AudioDevicesPage : Page
             Grid.SetColumn(nameStack, 2);
             grid.Children.Add(nameStack);
 
+            if (device.Kind == AudioDeviceKind.Playback)
+            {
+                var iconCombo = new ComboBox
+                {
+                    Width = 122,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 8, 0),
+                    ToolTip = TryFindResource("AudioSwitch_IconTypeTooltip")?.ToString() ?? "Device icon",
+                };
+                if (TryFindResource("DefaultComboBoxStyle") is Style comboStyle)
+                    iconCombo.Style = comboStyle;
+
+                iconCombo.Items.Add(new ComboBoxItem { Content = TryFindResource("AudioSwitch_IconAuto")?.ToString() ?? "Auto", Tag = "Auto" });
+                iconCombo.Items.Add(new ComboBoxItem { Content = TryFindResource("AudioSwitch_IconSpeakers")?.ToString() ?? "Speakers", Tag = "Speakers" });
+                iconCombo.Items.Add(new ComboBoxItem { Content = TryFindResource("AudioSwitch_IconHeadphones")?.ToString() ?? "Headphones", Tag = "Headphones" });
+                iconCombo.Items.Add(new ComboBoxItem { Content = TryFindResource("AudioSwitch_IconMonitor")?.ToString() ?? "Monitor", Tag = "DigitalDisplay" });
+
+                var currentOverride = AudioSwitchService.GetDeviceIconOverride(device.Id);
+                iconCombo.SelectedIndex = currentOverride switch
+                {
+                    AudioEndpointType.Speakers => 1,
+                    AudioEndpointType.Headphones => 2,
+                    AudioEndpointType.DigitalDisplay => 3,
+                    _ => 0
+                };
+
+                iconCombo.SelectionChanged += (_, _) =>
+                {
+                    if (_suppressEvents) return;
+                    AudioEndpointType? chosen = iconCombo.SelectedIndex switch
+                    {
+                        1 => AudioEndpointType.Speakers,
+                        2 => AudioEndpointType.Headphones,
+                        3 => AudioEndpointType.DigitalDisplay,
+                        _ => null
+                    };
+                    AudioSwitchService.SetDeviceIconOverride(device.Id, device.SystemName, chosen);
+                    (Application.Current?.MainWindow as MainWindow)?.RefreshTrayAudioIndicator();
+                    RefreshUi();
+                };
+
+                Grid.SetColumn(iconCombo, 3);
+                grid.Children.Add(iconCombo);
+            }
+
             var aliasBox = new TextBox
             {
                 Text = device.CustomName,
@@ -205,6 +251,7 @@ public partial class AudioDevicesPage : Page
                 if (!string.Equals(nextAlias, device.CustomName, StringComparison.Ordinal))
                 {
                     AudioSwitchService.SetDeviceAlias(device.Id, device.SystemName, nextAlias);
+                    (Application.Current?.MainWindow as MainWindow)?.RefreshTrayAudioIndicator();
                     RefreshUi();
                 }
             }
@@ -225,7 +272,7 @@ public partial class AudioDevicesPage : Page
                     Keyboard.ClearFocus();
                 }
             };
-            Grid.SetColumn(aliasBox, 3);
+            Grid.SetColumn(aliasBox, 4);
             grid.Children.Add(aliasBox);
 
             if (device.IsConnected)
@@ -246,7 +293,7 @@ public partial class AudioDevicesPage : Page
                     service.SwitchToDevice(device.Id, device.Kind);
                     RefreshUi();
                 };
-                Grid.SetColumn(activateBtn, 4);
+                Grid.SetColumn(activateBtn, 5);
                 grid.Children.Add(activateBtn);
             }
 
