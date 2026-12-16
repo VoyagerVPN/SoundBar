@@ -79,7 +79,7 @@ internal static class MediaFlyoutLayoutCalculator
         int sessionCount)
     {
         bool showSeekbar = config.SeekbarSettingEnabled && activeSessionSupportsSeekbar;
-        bool showSessionPicker = sessionCount > 1;
+        bool showSessionPicker = sessionCount > 1 || (config.PlayerInfoEnabled && sessionCount >= 1);
 
         double extraHeight = (showSeekbar ? SeekbarRowHeight : 0)
             + (showSessionPicker ? SessionPickerRowHeight : 0);
@@ -99,9 +99,8 @@ internal static class MediaFlyoutLayoutCalculator
         double extraWidth = 0;
         if (config.RepeatEnabled) extraWidth += 36;
         if (config.ShuffleEnabled) extraWidth += 36;
-        if (config.PlayerInfoEnabled) extraWidth += 96;
         if (config.PanoLeftVisible) extraWidth += 36;
-        extraWidth = Math.Max(extraWidth, 72);
+        extraWidth = Math.Max(extraWidth, 96);
 
         return new MediaFlyoutLayoutMetrics(
             WindowWidth: NormalBaseWidth + extraWidth,

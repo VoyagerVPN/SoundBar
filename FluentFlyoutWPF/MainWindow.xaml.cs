@@ -1188,22 +1188,8 @@ public partial class MainWindow : MicaWindow
                 else ControlShuffle.Visibility = Visibility.Collapsed;
 
 
-                if (SettingsManager.Current.PlayerInfoEnabled && !SettingsManager.Current.CompactLayout)
-                {
-                    MediaIdButton.Visibility = Visibility.Visible;
-                    (string title, ImageSource? Icon) = MediaPlayerData.GetAndCacheMediaPlayerData(mediaSession.Id);
-                    MediaId.Text = title;
-                    if (Icon != null)
-                    {
-                        MediaIdIcon.Source = Icon;
-                        MediaIdIcon.Visibility = Visibility.Visible;
-                    }
-                    else
-                    {
-                        MediaIdIcon.Visibility = Visibility.Collapsed;
-                    }
-                }
-                else MediaIdButton.Visibility = Visibility.Collapsed;
+                // App indicator is shown exclusively in the bottom session bar
+                MediaIdButton.Visibility = Visibility.Collapsed;
 
                 // background blurred image visibility setting
                 BackgroundImageStyle1.Visibility = SettingsManager.Current.MediaFlyoutBackgroundBlur == 1 ? Visibility.Visible : Visibility.Collapsed;

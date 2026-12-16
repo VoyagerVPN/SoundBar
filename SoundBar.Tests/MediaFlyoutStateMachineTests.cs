@@ -106,7 +106,7 @@ public class MediaFlyoutStateMachineTests
     }
 
     [Fact]
-    public void ClosingOneOfTwoSessions_HidesSessionPickerAndUnpinsIfClosed()
+    public void ClosingOneOfTwoSessions_KeepsBottomBarForRemainingSessionWhenPlayerInfoEnabled()
     {
         var fsm = new MediaFlyoutStateMachine(DefaultConfig);
         var yandex = MakeSession("yandex", "Яндекс Музыка", MediaPlaybackState.Paused);
@@ -120,9 +120,11 @@ public class MediaFlyoutStateMachineTests
 
         Assert.Null(afterClose.PinnedSessionId);
         Assert.Equal("yandex", afterClose.ActiveSessionId);
-        Assert.False(afterClose.ShowSessionPicker);
+        Assert.True(afterClose.ShowSessionPicker);
         Assert.Equal(
-            MediaFlyoutLayoutCalculator.NormalBaseHeight + MediaFlyoutLayoutCalculator.SeekbarRowHeight,
+            MediaFlyoutLayoutCalculator.NormalBaseHeight
+            + MediaFlyoutLayoutCalculator.SeekbarRowHeight
+            + MediaFlyoutLayoutCalculator.SessionPickerRowHeight,
             afterClose.Layout.WindowHeight);
     }
 
@@ -157,8 +159,30 @@ public class MediaFlyoutStateMachineTests
     {
         var metrics = MediaFlyoutLayoutCalculator.Calculate(DefaultConfig, activeSessionSupportsSeekbar: true, sessionCount: 2);
 
-        // Controls row: Pano(28+6) + Back(28) + Play(32+8) + Next(28+8) = 138px, plus PlayerInfo(92+6) = 98px => 236px total needed
-        Assert.True(metrics.BodyWidth >= 240, $"BodyWidth {metrics.BodyWidth} is too narrow and will clip NextButton");
-        Assert.True(metrics.WindowWidth >= 360);
+        // Controls row without top MediaId: Pano(28+6) + Back(28) + Play(32+8) + Next(28+8) = 138px
+        Assert.True(metrics.BodyWidth >= 200, $"BodyWidth {metrics.BodyWidth} is too narrow and will clip NextButton");
+        Assert.True(metrics.WindowWidth >= 320);
+    }
+
+    [Theory]
+    [InlineData(true, false, 180)]  // Top anchored, collapsed -> points DOWN (180°)
+    [InlineData(true, true, 0)]     // Top anchored, expanded  -> points UP (0°)
+    [InlineData(false, false, 0)]   // Bottom anchored, collapsed -> points UP (0°)
+    [InlineData(false, true, 180)]  // Bottom anchored, expanded  -> points DOWN (180°)
+    public void VolumeMixerChevronAngle_MatchesAnchorAndExpandedState(bool isTop, bool isExpanded, double expectedAngle)
+    {
+        Assert.Equal(expectedAngle, FluentFlyoutWPF.Windows.VolumeMixerWindow.ComputeChevronAngle(isTop, isExpanded));
+    }
+
+    [Fact]
+    public void VolumeMixerSyncedTop_KeepsConstantGapWhenMediaFlyoutHeightChanges()
+    {
+        // Top-anchored: media at Top=16, Height shrinks 192 -> 156
+        double topWithSeekbar = FluentFlyoutWPF.Windows.VolumeMixerWindow.ComputeSyncedTop(16, 192, 50, isTop: true, gap: 8);
+        double topWithoutSeekbar = FluentFlyoutWPF.Windows.VolumeMixerWindow.ComputeSyncedTop(16, 156, 50, isTop: true, gap: 8);
+
+        Assert.Equal(216, topWithSeekbar);
+        Assert.Equal(180, topWithoutSeekbar);
+        Assert.Equal(8, topWithoutSeekbar - (16 + 156));
     }
 }

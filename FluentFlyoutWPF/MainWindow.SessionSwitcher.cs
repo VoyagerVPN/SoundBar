@@ -157,6 +157,7 @@ public partial class MainWindow
 
     internal void ApplyLayoutMetrics(MediaFlyoutLayoutMetrics metrics)
     {
+        bool sizeChanged = Math.Abs(Height - metrics.WindowHeight) > 0.5 || Math.Abs(Width - metrics.WindowWidth) > 0.5;
         Height = metrics.WindowHeight;
         Width = metrics.WindowWidth;
         BodyStackPanel.Width = metrics.BodyWidth;
@@ -176,13 +177,14 @@ public partial class MainWindow
         }
         else
         {
-            bool centerControlsWithSongInfo = SettingsManager.Current.CenterTitleArtist && !SettingsManager.Current.PlayerInfoEnabled;
+            bool centerControlsWithSongInfo = SettingsManager.Current.CenterTitleArtist;
             BodyStackPanel.Orientation = System.Windows.Controls.Orientation.Vertical;
             ControlsStackPanelContainer.Margin = new Thickness(8, 8, 0, 0);
             ControlsStackPanelContainer.Width = double.NaN;
             ControlsStackPanelContainer.HorizontalAlignment = HorizontalAlignment.Stretch;
             ControlsStackPanel.HorizontalAlignment = centerControlsWithSongInfo ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-            MediaIdButton.Visibility = SettingsManager.Current.PlayerInfoEnabled ? Visibility.Visible : Visibility.Collapsed;
+            // App indicator lives exclusively in the bottom session bar
+            MediaIdButton.Visibility = Visibility.Collapsed;
             SongImageBorder.Margin = new Thickness(6);
             SongImageBorder.Height = 82;
             SongInfoStackPanel.Margin = new Thickness(8, 0, 0, 0);
@@ -194,6 +196,9 @@ public partial class MainWindow
 
         SeekbarWrapper.Visibility = metrics.ShowSeekbar ? Visibility.Visible : Visibility.Collapsed;
         SessionPickerBorder.Visibility = metrics.ShowSessionPicker ? Visibility.Visible : Visibility.Collapsed;
+
+        if (sizeChanged)
+            volumeMixerWindow?.SyncPositionWithMediaFlyout();
     }
 
     private void RenderSessionPicker(MediaFlyoutState state)
@@ -268,7 +273,14 @@ public partial class MainWindow
             btn.Click += (_, _) =>
             {
                 if (btn.Tag is string clickedId)
-                    PinSession(clickedId);
+                {
+                    if (isActive && state.Sessions.Count == 1)
+                        _ = TryOpenMediaPlayerAsync();
+                    else if (isActive)
+                        _ = TryOpenMediaPlayerAsync();
+                    else
+                        PinSession(clickedId);
+                }
             };
 
             SessionPickerPanel.Items.Add(btn);

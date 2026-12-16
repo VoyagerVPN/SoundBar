@@ -113,6 +113,8 @@ public partial class VolumeMixerWindow : MicaWindow
                 _mainWindow.OpenAnimation(this, alwaysBottom: true);
             }
 
+            SyncChevronAngleImmediate(ViewModel.IsExpanded);
+
             Show();
             WindowHelper.SetTopmost(this);
 
@@ -317,23 +319,51 @@ public partial class VolumeMixerWindow : MicaWindow
         Logger.Debug("Successfully restored volume OSD.");
     }
 
+    internal static bool IsAnchoredAtTop(bool aboveMediaFlyout, int flyoutPosition) =>
+        aboveMediaFlyout && flyoutPosition is 3 or 4 or 5;
+
+    internal static double ComputeChevronAngle(bool isTop, bool isExpanded) =>
+        isTop ? (isExpanded ? 0 : 180) : (isExpanded ? 180 : 0);
+
+    internal static double ComputeSyncedTop(double mediaTop, double mediaHeight, double volumeHeight, bool isTop, double gap = 8) =>
+        isTop ? mediaTop + mediaHeight + gap : mediaTop - volumeHeight - gap;
+
+    private void SyncChevronAngleImmediate(bool isExpanded)
+    {
+        bool isTop = IsAnchoredAtTop(SettingsManager.Current.VolumeControlAboveMediaFlyout, SettingsManager.Current.Position);
+        double targetAngle = ComputeChevronAngle(isTop, isExpanded);
+        ChevronRotation.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, null);
+        ChevronRotation.Angle = targetAngle;
+    }
+
+    public void SyncPositionWithMediaFlyout()
+    {
+        if (!SettingsManager.Current.VolumeControlAboveMediaFlyout || _isHiding || !IsVisible)
+            return;
+
+        Dispatcher.Invoke(() =>
+        {
+            if (_isHiding || !IsVisible)
+                return;
+
+            bool isTop = IsAnchoredAtTop(SettingsManager.Current.VolumeControlAboveMediaFlyout, SettingsManager.Current.Position);
+            double currentHeight = ActualHeight > 0 ? ActualHeight : (ViewModel.IsExpanded ? Height : _collapsedHeight);
+            double targetTop = ComputeSyncedTop(_mainWindow.Top, _mainWindow.Height, currentHeight, isTop);
+
+            BeginAnimation(TopProperty, null);
+            Top = targetTop;
+            Width = _mainWindow.Width;
+            SyncChevronAngleImmediate(ViewModel.IsExpanded);
+        });
+    }
+
     private void AnimateExpandCollapse(bool expand)
     {
         int msDuration = MainWindow.getDuration();
         var easing = msDuration > 0 ? _mainWindow.getEasingStyle(true) : null;
         var duration = new Duration(TimeSpan.FromMilliseconds(msDuration > 0 ? msDuration / 1.4 : 1));
 
-        bool isTop = false;
-
-        // check if the media flyout is at the top or bottom of the screen if applicable
-        if (SettingsManager.Current.VolumeControlAboveMediaFlyout)
-        {
-            isTop = SettingsManager.Current.Position switch
-            {
-                3 or 4 or 5 => true,
-                _ => false
-            };
-        }
+        bool isTop = IsAnchoredAtTop(SettingsManager.Current.VolumeControlAboveMediaFlyout, SettingsManager.Current.Position);
 
         double expandedHeight;
         if (expand)
@@ -351,11 +381,11 @@ public partial class VolumeMixerWindow : MicaWindow
         double currentHeight = ActualHeight;
         double heightDelta = targetHeight - currentHeight;
 
-        // When at the top, chevron points down (0°) when collapsed and up (180°) when expanded.
-        // When at the bottom, chevron points up (180°) when expanded and down (0°) when collapsed.
+        // When at the top, chevron points down (180°) when collapsed and up (0°) when expanded.
+        // When at the bottom, chevron points up (0°) when collapsed and down (180°) when expanded.
         var chevronAnimation = new DoubleAnimation
         {
-            To = isTop ? (expand ? 0 : 180) : (expand ? 180 : 0),
+            To = ComputeChevronAngle(isTop, expand),
             Duration = duration,
             EasingFunction = easing
         };
