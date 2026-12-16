@@ -322,6 +322,8 @@
     <system:String x:Key="AudioSwitch_HotkeyConflict">Эта комбинация уже занята другим приложением</system:String>
     <system:String x:Key="AudioSwitch_SyncCommsTitle">Синхронизировать устройство связи</system:String>
     <system:String x:Key="AudioSwitch_SyncCommsDescription">Переключать устройство связи по умолчанию вместе с основным</system:String>
+    <system:String x:Key="AudioSwitch_FlyoutPositionTitle">Положение уведомления</system:String>
+    <system:String x:Key="AudioSwitch_FlyoutPositionDescription">Выберите место на экране для всплывающего окна переключения устройства</system:String>
     <system:String x:Key="AudioSwitch_GroupSelected">Выбранные</system:String>
     <system:String x:Key="AudioSwitch_GroupConnected">Подсоединённые</system:String>
     <system:String x:Key="AudioSwitch_GroupDisconnected">Отсоединённые</system:String>

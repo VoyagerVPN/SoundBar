@@ -187,6 +187,19 @@ public partial class MainWindow
             ControlsStackPanelContainer.Width = double.NaN;
             ControlsStackPanelContainer.HorizontalAlignment = HorizontalAlignment.Stretch;
             ControlsStackPanel.HorizontalAlignment = centerControlsWithSongInfo ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            if (centerControlsWithSongInfo)
+            {
+                var (leftBal, rightBal) = MediaFlyoutLayoutCalculator.CalculateCenteredPlayBalance(
+                    panoLeftVisible: SettingsManager.Current.PanoIntegrationEnabled && SettingsManager.Current.PanoPositionInFlyout == 0,
+                    repeatEnabled: SettingsManager.Current.RepeatEnabled,
+                    shuffleEnabled: SettingsManager.Current.ShuffleEnabled,
+                    closeButtonVisible: false);
+                ControlsStackPanel.Margin = new Thickness(leftBal, 0, rightBal, 0);
+            }
+            else
+            {
+                ControlsStackPanel.Margin = new Thickness(0);
+            }
             // App indicator lives exclusively in the bottom session bar
             MediaIdButton.Visibility = Visibility.Collapsed;
             SongImageBorder.Margin = new Thickness(6);

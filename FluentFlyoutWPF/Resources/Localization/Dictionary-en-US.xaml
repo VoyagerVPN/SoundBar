@@ -326,6 +326,8 @@ You can help contribute translations on</System:String>
     <System:String x:Key="AudioSwitch_HotkeyConflict">This hotkey is already in use by another application</System:String>
     <System:String x:Key="AudioSwitch_SyncCommsTitle">Sync Communications Device</System:String>
     <System:String x:Key="AudioSwitch_SyncCommsDescription">Also switch the default communications device together with the main device</System:String>
+    <System:String x:Key="AudioSwitch_FlyoutPositionTitle">Flyout Position</System:String>
+    <System:String x:Key="AudioSwitch_FlyoutPositionDescription">Choose where the device switch notification appears on screen</System:String>
     <System:String x:Key="AudioSwitch_GroupSelected">Selected</System:String>
     <System:String x:Key="AudioSwitch_GroupConnected">Connected</System:String>
     <System:String x:Key="AudioSwitch_GroupDisconnected">Disconnected</System:String>

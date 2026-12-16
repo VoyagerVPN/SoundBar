@@ -30,16 +30,43 @@ public partial class AudioDevicesPage : Page
         ? SettingsManager.Current.AudioSwitchPlaybackHotkey
         : SettingsManager.Current.AudioSwitchRecordingHotkey;
 
-    private void Tab_Checked(object sender, RoutedEventArgs e)
+    private void PlaybackTab_Click(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded)
+        if (_activeKind == AudioDeviceKind.Playback)
             return;
 
-        _activeKind = RecordingTabButton.IsChecked == true
-            ? AudioDeviceKind.Recording
-            : AudioDeviceKind.Playback;
+        _activeKind = AudioDeviceKind.Playback;
         _isCapturingHotkey = false;
+        UpdateTabAppearance();
         RefreshUi();
+    }
+
+    private void RecordingTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeKind == AudioDeviceKind.Recording)
+            return;
+
+        _activeKind = AudioDeviceKind.Recording;
+        _isCapturingHotkey = false;
+        UpdateTabAppearance();
+        RefreshUi();
+    }
+
+    private void UpdateTabAppearance()
+    {
+        bool isPlayback = _activeKind == AudioDeviceKind.Playback;
+        PlaybackTabButton.Appearance = isPlayback ? ControlAppearance.Primary : ControlAppearance.Transparent;
+        PlaybackTabButton.BorderThickness = new Thickness(isPlayback ? 1 : 0);
+        RecordingTabButton.Appearance = !isPlayback ? ControlAppearance.Primary : ControlAppearance.Transparent;
+        RecordingTabButton.BorderThickness = new Thickness(!isPlayback ? 1 : 0);
+    }
+
+    private void FlyoutPosition_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _suppressEvents)
+            return;
+
+        SettingsManager.SaveSettings();
     }
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e) => RefreshUi();
@@ -49,6 +76,7 @@ public partial class AudioDevicesPage : Page
         _suppressEvents = true;
         try
         {
+            UpdateTabAppearance();
             var hotkey = CurrentHotkey;
             HotkeyCaptureButton.Content = hotkey.ToDisplayString();
             HotkeyEnabledSwitch.IsChecked = hotkey.Enabled;
@@ -101,7 +129,7 @@ public partial class AudioDevicesPage : Page
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(175) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var checkBox = new CheckBox
@@ -170,12 +198,31 @@ public partial class AudioDevicesPage : Page
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 0)
             };
-            aliasBox.LostFocus += (_, _) =>
+
+            void CommitAlias()
             {
-                if (!string.Equals(aliasBox.Text?.Trim() ?? string.Empty, device.CustomName, StringComparison.Ordinal))
+                string nextAlias = aliasBox.Text?.Trim() ?? string.Empty;
+                if (!string.Equals(nextAlias, device.CustomName, StringComparison.Ordinal))
                 {
-                    AudioSwitchService.SetDeviceAlias(device.Id, device.SystemName, aliasBox.Text ?? string.Empty);
+                    AudioSwitchService.SetDeviceAlias(device.Id, device.SystemName, nextAlias);
                     RefreshUi();
+                }
+            }
+
+            aliasBox.LostFocus += (_, _) => CommitAlias();
+            aliasBox.PreviewKeyDown += (_, args) =>
+            {
+                if (args.Key == Key.Enter)
+                {
+                    args.Handled = true;
+                    CommitAlias();
+                    Keyboard.ClearFocus();
+                }
+                else if (args.Key == Key.Escape)
+                {
+                    args.Handled = true;
+                    aliasBox.Text = device.CustomName;
+                    Keyboard.ClearFocus();
                 }
             };
             Grid.SetColumn(aliasBox, 3);
@@ -191,7 +238,8 @@ public partial class AudioDevicesPage : Page
                     Appearance = device.IsDefault ? ControlAppearance.Primary : ControlAppearance.Secondary,
                     IsEnabled = !device.IsDefault,
                     VerticalAlignment = VerticalAlignment.Center,
-                    MinWidth = 76
+                    Padding = new Thickness(12, 6, 12, 6),
+                    MinWidth = 84
                 };
                 activateBtn.Click += (_, _) =>
                 {

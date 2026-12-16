@@ -1172,6 +1172,9 @@ public partial class UserSettings : ObservableObject
     [ObservableProperty]
     private bool _audioSwitchSyncCommunications = true;
 
+    [ObservableProperty]
+    private int _audioSwitchFlyoutPosition = 1; // 0=BL, 1=BC, 2=BR, 3=TL, 4=TC, 5=TR
+
     // Pano Scrobbler integration (zero-config)
     [ObservableProperty]
     private bool _panoIntegrationEnabled = true;

@@ -111,11 +111,31 @@ public partial class DeviceSwitchWindow : MicaWindow
         BeginAnimation(OpacityProperty, fadeOut);
     }
 
+    internal static (double Left, double Top) ComputePosition(Rect workArea, double width, double height, int position)
+    {
+        const double edgeMargin = 16;
+        const double bottomMargin = 72;
+
+        double left = position switch
+        {
+            0 or 3 => workArea.Left + edgeMargin,
+            2 or 5 => workArea.Right - width - edgeMargin,
+            _ => workArea.Left + (workArea.Width - width) / 2.0
+        };
+
+        double top = position switch
+        {
+            3 or 4 or 5 => workArea.Top + edgeMargin,
+            _ => workArea.Bottom - height - bottomMargin
+        };
+
+        return (left, top);
+    }
+
     private void PositionWindow()
     {
         var monitor = MonitorUtil.GetSelectedMonitor();
-        double left = monitor.workArea.Left + (monitor.workArea.Width - Width) / 2.0;
-        double top = monitor.workArea.Bottom - Height - 72;
+        var (left, top) = ComputePosition(monitor.workArea, Width, Height, SettingsManager.Current.AudioSwitchFlyoutPosition);
         Left = left;
         Top = top;
     }

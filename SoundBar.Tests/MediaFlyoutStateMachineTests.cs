@@ -185,4 +185,41 @@ public class MediaFlyoutStateMachineTests
         Assert.Equal(180, topWithoutSeekbar);
         Assert.Equal(8, topWithoutSeekbar - (16 + 156));
     }
+
+    [Fact]
+    public void CenteredPlayBalance_OffsetsAsymmetricControlsSoPlayIsExactCenter()
+    {
+        // With Pano left (34px) + Back (28) + gap (8) = 70 vs Right: gap (8) + Next (28) = 36 => rightMargin = 34
+        var (left1, right1) = MediaFlyoutLayoutCalculator.CalculateCenteredPlayBalance(
+            panoLeftVisible: true, repeatEnabled: false, shuffleEnabled: false, closeButtonVisible: false);
+        Assert.Equal(0, left1);
+        Assert.Equal(34, right1);
+
+        // Symmetric (no Pano left, no Repeat/Shuffle): 36 vs 36 => (0, 0)
+        var (left2, right2) = MediaFlyoutLayoutCalculator.CalculateCenteredPlayBalance(
+            panoLeftVisible: false, repeatEnabled: false, shuffleEnabled: false, closeButtonVisible: false);
+        Assert.Equal(0, left2);
+        Assert.Equal(0, right2);
+
+        // Repeat + Shuffle on right (36 + 72 = 108) vs left (36) => leftMargin = 72
+        var (left3, right3) = MediaFlyoutLayoutCalculator.CalculateCenteredPlayBalance(
+            panoLeftVisible: false, repeatEnabled: true, shuffleEnabled: true, closeButtonVisible: false);
+        Assert.Equal(72, left3);
+        Assert.Equal(0, right3);
+    }
+
+    [Theory]
+    [InlineData(0, 16, 900)]     // Bottom Left
+    [InlineData(1, 800, 900)]    // Bottom Center
+    [InlineData(2, 1584, 900)]   // Bottom Right
+    [InlineData(3, 16, 16)]      // Top Left
+    [InlineData(4, 800, 16)]     // Top Center
+    [InlineData(5, 1584, 16)]    // Top Right
+    public void DeviceSwitchWindowPosition_ComputesAllSixPositions(int position, double expectedLeft, double expectedTop)
+    {
+        var workArea = new System.Windows.Rect(0, 0, 1920, 1040);
+        var (left, top) = FluentFlyoutWPF.Windows.DeviceSwitchWindow.ComputePosition(workArea, 320, 68, position);
+        Assert.Equal(expectedLeft, left);
+        Assert.Equal(expectedTop, top);
+    }
 }

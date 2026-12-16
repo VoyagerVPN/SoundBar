@@ -73,6 +73,28 @@ internal static class MediaFlyoutLayoutCalculator
     public const double SeekbarRowHeight = 36;
     public const double SessionPickerRowHeight = 42;
 
+    /// <summary>
+    /// Computes horizontal balancing margins so that the Play/Pause button itself sits at the exact
+    /// horizontal center of the controls area (instead of centering the asymmetric button group).
+    /// </summary>
+    public static (double LeftMargin, double RightMargin) CalculateCenteredPlayBalance(
+        bool panoLeftVisible,
+        bool repeatEnabled,
+        bool shuffleEnabled,
+        bool closeButtonVisible)
+    {
+        // Left of Play/Pause: [Pano (28+6)] + [Back (28)] + PlayLeftMargin(8)
+        double leftOfPlay = (panoLeftVisible ? 34.0 : 0.0) + 28.0 + 8.0;
+        // Right of Play/Pause: [Next (8+28)] + [Close (8+28)] + [Repeat (8+28)] + [Shuffle (8+28)]
+        double rightOfPlay = 36.0
+            + (closeButtonVisible ? 36.0 : 0.0)
+            + (repeatEnabled ? 36.0 : 0.0)
+            + (shuffleEnabled ? 36.0 : 0.0);
+
+        double diff = leftOfPlay - rightOfPlay;
+        return diff >= 0 ? (0.0, diff) : (-diff, 0.0);
+    }
+
     public static MediaFlyoutLayoutMetrics Calculate(
         MediaFlyoutLayoutConfig config,
         bool activeSessionSupportsSeekbar,

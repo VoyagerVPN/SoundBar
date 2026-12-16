@@ -10,7 +10,7 @@
       Foreground="{DynamicResource TextFillColorPrimaryBrush}">
 
     <StackPanel MaxWidth="1000" Margin="16">
-        <DockPanel Margin="0,0,0,16">
+        <DockPanel Margin="0,0,0,12">
             <TextBlock Text="{DynamicResource AudioSwitch_PageTitle}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
             <ui:Button DockPanel.Dock="Right" HorizontalAlignment="Right" Appearance="Secondary" Click="RefreshButton_Click">
                 <StackPanel Orientation="Horizontal">
@@ -22,14 +22,31 @@
 
         <TextBlock Text="{DynamicResource AudioSwitch_PageDescription}" FontSize="14" Opacity="0.75" TextWrapping="Wrap" Margin="0,0,0,16" />
 
-        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
-            <RadioButton x:Name="PlaybackTabButton" Content="{DynamicResource AudioSwitch_PlaybackTab}" IsChecked="True"
-                         GroupName="AudioSwitchTabs" Margin="0,0,12,0" Checked="Tab_Checked" />
-            <RadioButton x:Name="RecordingTabButton" Content="{DynamicResource AudioSwitch_RecordingTab}"
-                         GroupName="AudioSwitchTabs" Checked="Tab_Checked" />
-        </StackPanel>
+        <!-- Fluent Segmented Tabs -->
+        <Border Background="{DynamicResource ControlFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="4"
+                HorizontalAlignment="Left"
+                Margin="0,0,0,16">
+            <StackPanel Orientation="Horizontal">
+                <ui:Button x:Name="PlaybackTabButton" Appearance="Primary" Padding="14,7" Margin="0,0,4,0" Click="PlaybackTab_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Speaker220" Margin="0,0,8,0" />
+                        <TextBlock Text="{DynamicResource AudioSwitch_PlaybackTab}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ui:Button>
+                <ui:Button x:Name="RecordingTabButton" Appearance="Transparent" BorderThickness="0" Padding="14,7" Click="RecordingTab_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Mic20" Margin="0,0,8,0" />
+                        <TextBlock Text="{DynamicResource AudioSwitch_RecordingTab}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ui:Button>
+            </StackPanel>
+        </Border>
 
-        <!-- Hotkey & Sync Card -->
+        <!-- Hotkey, Position & Sync Card -->
         <ui:Card Margin="0,0,0,16" Padding="16">
             <StackPanel>
                 <DockPanel Margin="0,0,0,12">
@@ -43,6 +60,24 @@
                                    LostFocus="HotkeyCaptureButton_LostFocus" />
                         <ui:ToggleSwitch x:Name="HotkeyEnabledSwitch" Checked="HotkeyEnabledSwitch_Changed" Unchecked="HotkeyEnabledSwitch_Changed" />
                     </StackPanel>
+                </DockPanel>
+
+                <DockPanel Margin="0,0,0,12">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource AudioSwitch_FlyoutPositionTitle}" FontSize="14" FontWeight="Medium" />
+                        <TextBlock Text="{DynamicResource AudioSwitch_FlyoutPositionDescription}" FontSize="12" Opacity="0.6" />
+                    </StackPanel>
+                    <ComboBox DockPanel.Dock="Right" HorizontalAlignment="Right" MinWidth="180"
+                              SelectedIndex="{Binding AudioSwitchFlyoutPosition, Mode=TwoWay}"
+                              SelectionChanged="FlyoutPosition_SelectionChanged"
+                              Style="{StaticResource DefaultComboBoxStyle}">
+                        <ComboBoxItem Content="{DynamicResource PositionBottomLeft}" />
+                        <ComboBoxItem Content="{DynamicResource PositionBottomCenter}" />
+                        <ComboBoxItem Content="{DynamicResource PositionBottomRight}" />
+                        <ComboBoxItem Content="{DynamicResource PositionTopLeft}" />
+                        <ComboBoxItem Content="{DynamicResource PositionTopCenter}" />
+                        <ComboBoxItem Content="{DynamicResource PositionTopRight}" />
+                    </ComboBox>
                 </DockPanel>
 
                 <DockPanel>
