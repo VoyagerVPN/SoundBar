@@ -237,10 +237,10 @@ public partial class AudioDevicesPage : Page
                 if (TryFindResource("DefaultComboBoxStyle") is Style comboStyle)
                     iconCombo.Style = comboStyle;
 
-                iconCombo.Items.Add(BuildIconComboItem(SymbolRegular.Sparkle16, TryFindResource("AudioSwitch_IconAuto")?.ToString() ?? "Auto"));
-                iconCombo.Items.Add(BuildIconComboItem(SymbolRegular.Speaker216, TryFindResource("AudioSwitch_IconSpeakers")?.ToString() ?? "Speakers"));
-                iconCombo.Items.Add(BuildIconComboItem(SymbolRegular.Headphones16, TryFindResource("AudioSwitch_IconHeadphones")?.ToString() ?? "Headphones"));
-                iconCombo.Items.Add(BuildIconComboItem(SymbolRegular.Desktop16, TryFindResource("AudioSwitch_IconMonitor")?.ToString() ?? "Monitor"));
+                iconCombo.Items.Add(new ComboBoxItem { Content = TryFindResource("AudioSwitch_IconAuto")?.ToString() ?? "Auto" });
+                iconCombo.Items.Add(new ComboBoxItem { Content = TryFindResource("AudioSwitch_IconSpeakers")?.ToString() ?? "Speakers" });
+                iconCombo.Items.Add(new ComboBoxItem { Content = TryFindResource("AudioSwitch_IconHeadphones")?.ToString() ?? "Headphones" });
+                iconCombo.Items.Add(new ComboBoxItem { Content = TryFindResource("AudioSwitch_IconMonitor")?.ToString() ?? "Monitor" });
 
                 var currentOverride = AudioSwitchService.GetDeviceIconOverride(device.Id);
                 iconCombo.SelectedIndex = currentOverride switch
@@ -413,23 +413,5 @@ public partial class AudioDevicesPage : Page
                     ?? "Hotkey is already in use by another app";
             }
         }
-    }
-
-    private static ComboBoxItem BuildIconComboItem(SymbolRegular symbol, string label)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        row.Children.Add(new SymbolIcon
-        {
-            Symbol = symbol,
-            FontSize = 14,
-            Margin = new Thickness(0, 0, 7, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        row.Children.Add(new TextBlock
-        {
-            Text = label,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        return new ComboBoxItem { Content = row };
     }
 }
