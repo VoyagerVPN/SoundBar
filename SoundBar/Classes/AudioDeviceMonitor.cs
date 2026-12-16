@@ -93,13 +93,16 @@ public class AudioDeviceMonitor : IDisposable
             var prop = device.Properties[PKEY_AudioEndpoint_FormFactor];
             if (prop.Value is uint formFactor)
             {
-                return formFactor switch
+                var byFormFactor = formFactor switch
                 {
                     3 or 5 => AudioEndpointType.Headphones,  // Headphones or Headset
                     9 => AudioEndpointType.DigitalDisplay,     // HDMI / DisplayPort
                     1 => AudioEndpointType.Speakers,
                     _ => AudioEndpointType.Other
                 };
+
+                if (byFormFactor is AudioEndpointType.Headphones or AudioEndpointType.DigitalDisplay)
+                    return byFormFactor;
             }
         }
         catch (Exception ex)
@@ -107,7 +110,44 @@ public class AudioDeviceMonitor : IDisposable
             Logger.Warn(ex, "Failed to read audio endpoint form factor");
         }
 
-        return AudioEndpointType.Speakers;
+        // Many USB/wireless gaming headsets (e.g. Razer BlackShark) report FormFactor=1 (Speakers).
+        // Fall back to inferring the endpoint type from the device friendly name.
+        try
+        {
+            return InferEndpointTypeFromName(device.FriendlyName) ?? AudioEndpointType.Speakers;
+        }
+        catch
+        {
+            return AudioEndpointType.Speakers;
+        }
+    }
+
+    internal static AudioEndpointType? InferEndpointTypeFromName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return null;
+
+        string lower = name.ToLowerInvariant();
+        if (lower.Contains("headphone")
+            || lower.Contains("headset")
+            || lower.Contains("наушник")
+            || lower.Contains("гарнитур")
+            || lower.Contains("earphone")
+            || lower.Contains("earbud")
+            || lower.Contains("airpods"))
+        {
+            return AudioEndpointType.Headphones;
+        }
+
+        if (lower.Contains("displayport")
+            || lower.Contains("hdmi")
+            || lower.Contains("монитор")
+            || lower.Contains("monitor"))
+        {
+            return AudioEndpointType.DigitalDisplay;
+        }
+
+        return null;
     }
 
     public MMDevice? GetDeviceById(string deviceId)

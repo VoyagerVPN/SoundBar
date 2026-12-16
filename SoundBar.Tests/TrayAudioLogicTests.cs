@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using FluentFlyout.Classes.Tray;
+using FluentFlyoutWPF.Classes;
 using Xunit;
 
 namespace SoundBar.Tests;
@@ -91,5 +92,18 @@ public sealed class TrayAudioLogicTests
         Assert.Equal(1756, placement.Left);
         // Above taskbar: 1040 - 48 - 10 = 982
         Assert.Equal(982, placement.Top);
+    }
+
+    [Theory]
+    [InlineData("Наушники | Игра (BlackShark V3 Pro - Game)", AudioEndpointType.Headphones)]
+    [InlineData("Studio Wireless Headset", AudioEndpointType.Headphones)]
+    [InlineData("Наушники", AudioEndpointType.Headphones)]
+    [InlineData("DisplayPort Monitor Audio", AudioEndpointType.DigitalDisplay)]
+    [InlineData("Динамики (Razer Nommo Pro)", null)]
+    public void InferEndpointTypeFromName_DetectsHeadsetsReportingSpeakersFormFactor(
+        string deviceName,
+        AudioEndpointType? expected)
+    {
+        Assert.Equal(expected, AudioDeviceMonitor.InferEndpointTypeFromName(deviceName));
     }
 }
