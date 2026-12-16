@@ -336,6 +336,8 @@ public partial class MainWindow : MicaWindow
             {
                 HandlePlayBackState(GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed);
             }
+
+            RefreshSessionPicker();
         }
     }
 
@@ -802,6 +804,7 @@ public partial class MainWindow : MicaWindow
         {
             UpdateUI(focusedSession);
             HandlePlayBackState(playbackInfo?.PlaybackStatus);
+            RefreshSessionPicker();
         }
     }
 
@@ -1012,6 +1015,7 @@ public partial class MainWindow : MicaWindow
         }
 
         UpdateUI(activeSession);
+        RefreshSessionPicker();
         if (_seekBarEnabled)
         {
             var playbackStatus = activeSession.ControlSession.GetPlaybackInfo().PlaybackStatus;
@@ -1302,10 +1306,11 @@ public partial class MainWindow : MicaWindow
             extraWidth = Math.Max(extraWidth, 72);
 
             int extraHeight = SettingsManager.Current.SeekbarEnabled && _mediaSessionSupportsSeekbar ? 36 : 0;
+            int pickerHeight = SessionPickerBorder.Visibility == Visibility.Visible ? 36 : 0;
 
             if (SettingsManager.Current.CompactLayout) // compact layout
             {
-                Height = 60 + extraHeight;
+                Height = 60 + extraHeight + pickerHeight;
                 Width = 400;
                 BodyStackPanel.Orientation = Orientation.Horizontal;
                 BodyStackPanel.Width = 300;
@@ -1327,7 +1332,7 @@ public partial class MainWindow : MicaWindow
             else // normal layout
             {
                 bool centerControlsWithSongInfo = SettingsManager.Current.CenterTitleArtist && !SettingsManager.Current.PlayerInfoEnabled;
-                Height = 112 + extraHeight;
+                Height = 112 + extraHeight + pickerHeight;
                 Width = 310 - 72 + extraWidth;
                 BodyStackPanel.Orientation = Orientation.Vertical;
                 BodyStackPanel.Width = 194 - 72 + extraWidth;

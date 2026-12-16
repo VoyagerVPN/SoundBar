@@ -23,6 +23,99 @@ public partial class MainWindow
         RefreshFilteredMedia();
     }
 
+    internal void RefreshSessionPicker()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            var validSessions = GetSwitchableSessions();
+            bool show = validSessions.Count > 1;
+
+            SessionPickerBorder.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            SessionPickerPanel.Items.Clear();
+
+            int extraHeight = SettingsManager.Current.SeekbarEnabled && _mediaSessionSupportsSeekbar ? 36 : 0;
+            int pickerHeight = show ? 36 : 0;
+            Height = (SettingsManager.Current.CompactLayout ? 60 : 112) + extraHeight + pickerHeight;
+
+            if (!show)
+                return;
+
+            var activeSession = GetActiveMediaSession();
+
+            foreach (var session in validSessions)
+            {
+                bool isActive = activeSession != null && string.Equals(session.Id, activeSession.Id, StringComparison.OrdinalIgnoreCase);
+                (string playerName, ImageSource? icon) = MediaPlayerData.GetAndCacheMediaPlayerData(session.Id);
+
+                var playStatus = session.ControlSession?.GetPlaybackInfo()?.PlaybackStatus;
+                bool isPlaying = playStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+
+                var btn = new System.Windows.Controls.Button
+                {
+                    Height = 26,
+                    MinWidth = 60,
+                    MaxWidth = 126,
+                    Margin = new Thickness(2),
+                    Padding = new Thickness(6, 0, 6, 0),
+                    Focusable = false,
+                    Opacity = isActive || isPlaying ? 1.0 : 0.6,
+                    ToolTip = playerName,
+                    Tag = session.Id
+                };
+
+                if (isActive)
+                {
+                    btn.BorderThickness = new Thickness(1);
+                    var accentBrush = TryFindResource("MicaWPF.Brushes.SystemAccentColorSecondary") as Brush;
+                    btn.BorderBrush = accentBrush;
+                    btn.Background = accentBrush is SolidColorBrush scb
+                        ? new SolidColorBrush(scb.Color) { Opacity = 0.18 }
+                        : Brushes.Transparent;
+                }
+                else
+                {
+                    btn.BorderThickness = new Thickness(0);
+                    btn.Background = Brushes.Transparent;
+                }
+
+                var panel = new System.Windows.Controls.StackPanel
+                {
+                    Orientation = System.Windows.Controls.Orientation.Horizontal,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+
+                if (icon != null)
+                {
+                    panel.Children.Add(new System.Windows.Controls.Image
+                    {
+                        Source = icon,
+                        Width = 14,
+                        Height = 14,
+                        Margin = new Thickness(0, 0, 4, 0),
+                        VerticalAlignment = VerticalAlignment.Center
+                    });
+                }
+
+                string shortName = playerName.Length > 12 ? playerName[..12] + "…" : playerName;
+                panel.Children.Add(new System.Windows.Controls.TextBlock
+                {
+                    Text = shortName,
+                    FontSize = 11,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+
+                btn.Content = panel;
+                btn.Click += (_, _) =>
+                {
+                    if (btn.Tag is string clickedId)
+                        PinSession(clickedId);
+                };
+
+                SessionPickerPanel.Items.Add(btn);
+            }
+        });
+    }
+
     private void ShowSessionSwitcherMenu()
     {
         var menu = new System.Windows.Controls.ContextMenu
