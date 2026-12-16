@@ -899,13 +899,9 @@ public partial class TaskbarWidgetControl : UserControl
         PanoWidgetButtonLeft.ToolTip = tooltip;
         PanoWidgetButtonRight.ToolTip = tooltip;
 
-        Visibility errVis = snapshot.IsError ? Visibility.Visible : Visibility.Collapsed;
-        Visibility okVis = snapshot.IsSubmitted ? Visibility.Visible : Visibility.Collapsed;
-
-        PanoWidgetErrorDotLeft.Visibility = errVis;
-        PanoWidgetErrorDotRight.Visibility = errVis;
-        PanoWidgetSuccessCheckLeft.Visibility = okVis;
-        PanoWidgetSuccessCheckRight.Visibility = okVis;
+        var visual = FluentFlyout.Classes.Pano.PanoIconVisualState.From(snapshot);
+        FluentFlyout.Classes.Pano.PanoVisualAnimator.Apply(visual, PanoWidgetIconLeft, PanoWidgetSuccessCheckLeft, PanoWidgetErrorCrossLeft);
+        FluentFlyout.Classes.Pano.PanoVisualAnimator.Apply(visual, PanoWidgetIconRight, PanoWidgetSuccessCheckRight, PanoWidgetErrorCrossRight);
 
         if (visibilityChanged)
             _mainWindow?.UpdateTaskbar();

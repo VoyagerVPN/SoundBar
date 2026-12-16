@@ -103,7 +103,9 @@ public partial class MainWindow
         string? focusedId = mediaManager.GetFocusedSession()?.Id;
         FlyoutStateMachine.UpdateLayoutConfig(BuildCurrentLayoutConfig());
         var state = FlyoutStateMachine.OnSessionsUpdated(snapshots, focusedId);
-        SettingsManager.Current.PinnedSessionId = state.PinnedSessionId ?? string.Empty;
+        string targetPinned = state.PinnedSessionId ?? string.Empty;
+        if (!string.Equals(SettingsManager.Current.PinnedSessionId, targetPinned, StringComparison.Ordinal))
+            SettingsManager.Current.PinnedSessionId = targetPinned;
         return state;
     }
 
@@ -111,7 +113,9 @@ public partial class MainWindow
     {
         SyncStateMachineFromMediaManager();
         var state = FlyoutStateMachine.OnUserSelectedSession(sessionId ?? string.Empty);
-        SettingsManager.Current.PinnedSessionId = state.PinnedSessionId ?? string.Empty;
+        string targetPinned = state.PinnedSessionId ?? string.Empty;
+        if (!string.Equals(SettingsManager.Current.PinnedSessionId, targetPinned, StringComparison.Ordinal))
+            SettingsManager.Current.PinnedSessionId = targetPinned;
 
         var active = GetActiveMediaSession();
         if (active != null && !string.IsNullOrWhiteSpace(active.Id))

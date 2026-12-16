@@ -82,6 +82,37 @@ public class PanoUpgradesTests
         }
     }
 
+    [Fact]
+    public void VisualState_MapsAllFourStatesCorrectly()
+    {
+        var notInstalled = PanoIconVisualState.From(new PanoStatusSnapshot(
+            PanoAvailability.NotInstalled, PanoScrobbleState.None, null, PanoDetailsCode.NotInstalled, null));
+        Assert.Equal(PanoIconVisualKind.Dimmed, notInstalled.Kind);
+        Assert.True(notInstalled.IconOpacity < 0.5);
+        Assert.False(notInstalled.ShowSuccessCheck);
+        Assert.False(notInstalled.ShowErrorCross);
+
+        var waiting = PanoIconVisualState.From(new PanoStatusSnapshot(
+            PanoAvailability.Running, PanoScrobbleState.Waiting, null, PanoDetailsCode.Waiting, null));
+        Assert.Equal(PanoIconVisualKind.Waiting, waiting.Kind);
+        Assert.True(waiting.IconOpacity >= 0.85);
+        Assert.False(waiting.ShowSuccessCheck);
+        Assert.False(waiting.ShowErrorCross);
+
+        var submitted = PanoIconVisualState.From(new PanoStatusSnapshot(
+            PanoAvailability.Running, PanoScrobbleState.Submitted, DateTimeOffset.Now, PanoDetailsCode.Submitted, null));
+        Assert.Equal(PanoIconVisualKind.Submitted, submitted.Kind);
+        Assert.Equal(1.0, submitted.IconOpacity);
+        Assert.True(submitted.ShowSuccessCheck);
+        Assert.False(submitted.ShowErrorCross);
+
+        var queuedError = PanoIconVisualState.From(new PanoStatusSnapshot(
+            PanoAvailability.Running, PanoScrobbleState.Queued, DateTimeOffset.Now, PanoDetailsCode.Queued, null));
+        Assert.Equal(PanoIconVisualKind.Error, queuedError.Kind);
+        Assert.False(queuedError.ShowSuccessCheck);
+        Assert.True(queuedError.ShowErrorCross);
+    }
+
     private sealed class FakeLocator(string? path) : IPanoInstallationLocator
     {
         public string? Locate(string? configuredPath) => path;

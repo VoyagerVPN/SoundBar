@@ -119,13 +119,9 @@ public partial class MainWindow
             PanoStatusButtonLeft.ToolTip = tooltip;
             PanoStatusButtonCorner.ToolTip = tooltip;
 
-            Visibility errVis = snapshot.IsError ? Visibility.Visible : Visibility.Collapsed;
-            Visibility okVis = snapshot.IsSubmitted ? Visibility.Visible : Visibility.Collapsed;
-
-            PanoErrorDotLeft.Visibility = errVis;
-            PanoErrorDotCorner.Visibility = errVis;
-            PanoSuccessCheckLeft.Visibility = okVis;
-            PanoSuccessCheckCorner.Visibility = okVis;
+            var visual = PanoIconVisualState.From(snapshot);
+            PanoVisualAnimator.Apply(visual, PanoIconLeft, PanoSuccessCheckLeft, PanoErrorCrossLeft);
+            PanoVisualAnimator.Apply(visual, PanoIconCorner, PanoSuccessCheckCorner, PanoErrorCrossCorner);
         });
     }
 
