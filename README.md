@@ -11,7 +11,7 @@
   <img alt="Windows 11 x64" src="https://img.shields.io/badge/Windows-11%20x64-0284C7?style=flat-square&labelColor=0F172A">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10%20WPF-6366F1?style=flat-square&labelColor=0F172A">
   <img alt="License GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0--or--later-22C55E?style=flat-square&labelColor=0F172A">
-  <img alt="Tests 78 passing" src="https://img.shields.io/badge/tests-78%20passing-10B981?style=flat-square&labelColor=0F172A">
+  <img alt="Tests 95 passing" src="https://img.shields.io/badge/tests-95%20passing-10B981?style=flat-square&labelColor=0F172A">
 </p>
 
 **One fast, native Windows 11 audio hub instead of three separate tray apps.**  
@@ -78,7 +78,8 @@ Switching between speakers and headphones — or jumping from a desk mic to a he
 - **Two independent cycles:** Cycle **Playback** devices (`Ctrl + Alt + F11`) and **Recording** microphones (`Ctrl + Alt + F12`) on completely separate shortcuts.
 - **Human names, not driver soup:** Rename `Desktop Monitors (USB Audio DAC)` or `Studio Wireless Headset (Game)` to **Speakers** and **Headphones** inline — press `Enter` to save, `Esc` to cancel.
 - **Communications sync:** Optionally switch Windows' default communications device together with the main device so Discord and calls follow you automatically.
-- **Tray quick-switch & 6 flyout positions:** Pick any device directly from the tray menu, and place the switch notification in any corner or edge of your screen.
+- **Native Windows 11 tray audio icon:** Replaces the default sound icon workflow — shows the active device (speakers, headphones with 3-level volume + mute, or monitor), scrolls volume right on the tray icon with customizable step, middle-clicks to mute, and opens Windows Sound (`Playback & Recording`) from the tray menu.
+- **Tray quick-switch & 6 flyout positions:** Pick any device directly from the tray menu, set explicit per-device icons (`Auto / Speakers / Headphones / Monitor`), and place the switch notification in any corner or edge of your screen.
 
 ---
 
@@ -118,7 +119,7 @@ Pair it with the built-in **Taskbar Widget** for always-visible track info right
 | Instant click-to-seek | Per-app Volume Mixer | Album-art accent color | **Zero** telemetry |
 | Instant click-to-volume | App whitelist / blacklist | Acrylic opacity slider | **Zero** Store / PRO gates |
 | DirectX fullscreen guard | Pause other players | 6 flyout positions | Isolated `%APPDATA%\SoundBar` |
-| English & Russian UI | Export / Import settings | Light, Dark & System theme | 78 automated unit tests |
+| English & Russian UI | Export / Import settings | Light, Dark & System theme | 95 automated unit tests |
 
 ---
 
@@ -134,7 +135,7 @@ Pair it with the built-in **Taskbar Widget** for always-visible track info right
 git clone https://github.com/VoyagerVPN/SoundBar.git
 cd SoundBar
 
-# Run the full test suite (78 tests)
+# Run the full test suite (95 tests)
 dotnet test SoundBar.sln -c Release -p:Platform=x64
 
 # Publish a clean win-x64 build
