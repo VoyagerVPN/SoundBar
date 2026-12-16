@@ -9,6 +9,9 @@
     <RootNamespace>FluentFlyoutWPF</RootNamespace>
     <StartupObject>FluentFlyoutWPF.App</StartupObject>
     <AssemblyName>SoundBar</AssemblyName>
+    <Product>SoundBar</Product>
+    <Version>1.0.0</Version>
+    <Description>Lightweight Windows media flyout, volume mixer, taskbar widget, audio device switcher, and Pano Scrobbler companion.</Description>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <LangVersion>preview</LangVersion>
