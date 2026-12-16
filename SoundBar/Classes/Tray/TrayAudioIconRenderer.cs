@@ -18,15 +18,21 @@ internal readonly record struct TrayIconRenderKey(
     int PixelSize);
 
 /// <summary>
-/// Renders a pixel-exact Windows 11 tray icon at the native SM_CXSMICON size using Segoe Fluent Icons,
-/// achieving 1:1 visual parity with the built-in Windows 11 volume icon without downscale aliasing.
+/// Renders a pixel-exact Windows 11 tray icon at the monitor's exact DPI-scaled SM_CXSMICON size
+/// using Segoe Fluent Icons (including Windows 11's two-layer inactive/active volume arcs).
 /// </summary>
 internal sealed class TrayAudioIconRenderer
 {
     private const int SM_CXSMICON = 49;
 
     [DllImport("user32.dll")]
-    private static extern int GetSystemMetrics(int nIndex);
+    private static extern int GetSystemMetricsForDpi(int nIndex, uint dpi);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
 
     private static readonly Typeface FluentTypeface = new(
         new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
@@ -37,10 +43,20 @@ internal sealed class TrayAudioIconRenderer
     private TrayIconRenderKey? _lastKey;
     private BitmapSource? _lastBitmap;
 
-    private static int GetNativeTrayIconSize()
+    private static int GetTaskbarNativeIconSize()
     {
-        int size = GetSystemMetrics(SM_CXSMICON);
-        return Math.Clamp(size > 0 ? size : 16, 16, 64);
+        try
+        {
+            IntPtr taskbar = FindWindow("Shell_TrayWnd", null);
+            uint dpi = taskbar != IntPtr.Zero ? GetDpiForWindow(taskbar) : 96;
+            if (dpi < 96) dpi = 96;
+            int size = GetSystemMetricsForDpi(SM_CXSMICON, dpi);
+            return Math.Clamp(size > 0 ? size : 16, 16, 64);
+        }
+        catch
+        {
+            return 16;
+        }
     }
 
     public BitmapSource Render(AudioEndpointType endpointType, int volumePercent, bool isMuted, bool isDarkTaskbar)
@@ -54,7 +70,7 @@ internal sealed class TrayAudioIconRenderer
             _ => 3
         };
 
-        int iconSize = GetNativeTrayIconSize();
+        int iconSize = GetTaskbarNativeIconSize();
         var key = new TrayIconRenderKey(endpointType, bucket, isMuted, isDarkTaskbar, iconSize);
         if (_lastKey == key && _lastBitmap != null)
             return _lastBitmap;
@@ -62,25 +78,45 @@ internal sealed class TrayAudioIconRenderer
         var fgColor = isDarkTaskbar
             ? Color.FromRgb(0xFF, 0xFF, 0xFF)
             : Color.FromRgb(0x11, 0x18, 0x27);
+        var inactiveArcColor = isDarkTaskbar
+            ? Color.FromArgb(0x58, 0xFF, 0xFF, 0xFF)
+            : Color.FromArgb(0x52, 0x11, 0x18, 0x27);
         var dimmedFgColor = isDarkTaskbar
             ? Color.FromArgb(0x96, 0xFF, 0xFF, 0xFF)
             : Color.FromArgb(0x96, 0x11, 0x18, 0x27);
 
         string glyph = ResolveGlyph(endpointType, bucket, isMuted);
         bool showOverlayMuteCross = isMuted && endpointType is AudioEndpointType.Headphones or AudioEndpointType.DigitalDisplay;
+        bool isSpeakerWithVolume = endpointType is not (AudioEndpointType.Headphones or AudioEndpointType.DigitalDisplay) && !isMuted;
 
         var fgBrush = new SolidColorBrush(showOverlayMuteCross ? dimmedFgColor : fgColor);
         fgBrush.Freeze();
 
         var dv = new DrawingVisual();
         TextOptions.SetTextRenderingMode(dv, TextRenderingMode.Grayscale);
-        TextOptions.SetTextFormattingMode(dv, TextFormattingMode.Ideal);
+        TextOptions.SetTextFormattingMode(dv, TextFormattingMode.Display);
         TextOptions.SetTextHintingMode(dv, TextHintingMode.Fixed);
 
         using (var dc = dv.RenderOpen())
         {
-            // Native Windows 11 taskbar renders Segoe Fluent Icons at 100% of SM_CXSMICON height
             double emSize = iconSize;
+
+            // Match Windows 11 taskbar volume icon: faint Volume3 background arcs behind active level
+            if (isSpeakerWithVolume && bucket < 3)
+            {
+                var bgArcBrush = new SolidColorBrush(inactiveArcColor);
+                bgArcBrush.Freeze();
+                var bgText = new FormattedText(
+                    "\uE995",
+                    CultureInfo.InvariantCulture,
+                    FlowDirection.LeftToRight,
+                    FluentTypeface,
+                    emSize,
+                    bgArcBrush,
+                    1.0);
+                dc.DrawText(bgText, new Point((iconSize - bgText.Width) / 2.0, (iconSize - bgText.Height) / 2.0));
+            }
+
             var text = new FormattedText(
                 glyph,
                 CultureInfo.InvariantCulture,

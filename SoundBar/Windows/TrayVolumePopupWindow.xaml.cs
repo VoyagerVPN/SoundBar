@@ -20,6 +20,9 @@ public partial class TrayVolumePopupWindow : MicaWindow
     private CancellationTokenSource? _hideCts;
     private bool _isShowing;
 
+    public bool IsPopupOpen => _isShowing;
+    public event Action<bool>? PopupVisibilityChanged;
+
     public TrayVolumePopupWindow()
     {
         WindowHelper.SetNoActivate(this);
@@ -64,6 +67,7 @@ public partial class TrayVolumePopupWindow : MicaWindow
         if (!_isShowing)
         {
             _isShowing = true;
+            PopupVisibilityChanged?.Invoke(true);
             Opacity = 0;
             Visibility = Visibility.Visible;
             WindowHelper.SetTopmost(this);
@@ -96,6 +100,7 @@ public partial class TrayVolumePopupWindow : MicaWindow
                 {
                     Visibility = Visibility.Collapsed;
                     _isShowing = false;
+                    PopupVisibilityChanged?.Invoke(false);
                 }
             };
             BeginAnimation(OpacityProperty, fadeOut);

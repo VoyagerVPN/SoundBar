@@ -95,7 +95,10 @@ public partial class MainWindow
         nIcon.Icon = _trayIconRenderer.Render(vm.EndpointType, percent, isMuted, isDarkTaskbar);
 
         string mutedLabel = TryFindResource("TrayIcon_MutedLabel")?.ToString() ?? "Muted";
-        nIcon.TooltipText = TrayAudioLogic.FormatTooltip(displayName, percent, isMuted, mutedLabel);
+        // Suppress native Windows tray tooltip while our compact volume popup is visible so they never overlap
+        nIcon.TooltipText = _trayVolumePopup?.IsPopupOpen == true
+            ? string.Empty
+            : TrayAudioLogic.FormatTooltip(displayName, percent, isMuted, mutedLabel);
     }
 
     private string ResolveCurrentPlaybackDisplayName(string fallbackFriendlyName)
@@ -160,7 +163,11 @@ public partial class MainWindow
                 volumeMixerWindow?.ShowFlyout(startExpanded: false);
                 break;
             case 1: // Compact popup near tray icon
-                _trayVolumePopup ??= new TrayVolumePopupWindow();
+                if (_trayVolumePopup == null)
+                {
+                    _trayVolumePopup = new TrayVolumePopupWindow();
+                    _trayVolumePopup.PopupVisibilityChanged += _ => Dispatcher.InvokeAsync(RefreshTrayAudioIndicator);
+                }
                 _trayVolumePopup.ShowVolume(
                     vm.EndpointType,
                     ResolveCurrentPlaybackDisplayName(vm.DeviceName),
