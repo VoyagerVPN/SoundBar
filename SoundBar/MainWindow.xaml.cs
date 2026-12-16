@@ -86,6 +86,21 @@ public partial class MainWindow : MicaWindow
     private int _taskbarRecreateVersion;
 
     private readonly FantCover _songCover;
+    private readonly bool _isPreviewMode;
+
+    internal MainWindow(bool previewMode)
+    {
+        _isPreviewMode = previewMode;
+        DataContext = SettingsManager.Current;
+        WindowHelper.SetNoActivate(this);
+        InitializeComponent();
+        _songCover = new FantCover(SongImageBorder, SongImage);
+        WindowHelper.SetTopmost(this);
+        _displayRefreshTimer = new DispatcherTimer(DispatcherPriority.Background);
+        cts = new CancellationTokenSource();
+        _positionTimer = new Timer(_ => { }, null, Timeout.Infinite, Timeout.Infinite);
+        _hookProc = (_, _, _) => IntPtr.Zero;
+    }
 
     public MainWindow()
     {
@@ -1833,6 +1848,9 @@ public partial class MainWindow : MicaWindow
 
     private async void MicaWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        if (_isPreviewMode)
+            return;
+
         Hide();
         UpdateUILayout();
         ThemeManager.ApplySavedTheme();
