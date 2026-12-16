@@ -168,28 +168,38 @@ internal sealed class TrayAudioIconRenderer
         Brush activeBrush,
         Brush inactiveBrush)
     {
-        double s = iconSize / 20.0;
-        dc.PushTransform(new ScaleTransform(s, s));
-        dc.DrawGeometry(activeBrush, null, MsHeadphonesFrame);
+        // MsHeadphonesFrame spans [2..18] inside a 20x20 viewBox (2px margin on all sides).
+        // Crop the 2px margins and map [1.7..18.3] -> [0..iconSize] so it matches Windows 11 tray icon size 1:1.
+        double s = iconSize / 16.6;
+        var transform = new TransformGroup();
+        transform.Children.Add(new TranslateTransform(-1.7, -1.7));
+        transform.Children.Add(new ScaleTransform(s, s));
+
+        dc.PushTransform(transform);
+
+        // Add a subtle stroke to match Windows 11 Segoe Fluent Icons stroke thickness (~1.25px at 16px)
+        var framePen = new Pen(activeBrush, 0.35) { LineJoin = PenLineJoin.Round };
+        framePen.Freeze();
+        dc.DrawGeometry(activeBrush, framePen, MsHeadphonesFrame);
 
         if (isMuted)
         {
-            var xPen = new Pen(activeBrush, 1.35)
+            var xPen = new Pen(activeBrush, 1.45)
             {
                 StartLineCap = PenLineCap.Round,
                 EndLineCap = PenLineCap.Round,
             };
             xPen.Freeze();
 
-            dc.DrawLine(xPen, new Point(7.6, 12.1), new Point(12.4, 16.9));
-            dc.DrawLine(xPen, new Point(12.4, 12.1), new Point(7.6, 16.9));
+            dc.DrawLine(xPen, new Point(7.5, 11.8), new Point(12.5, 16.8));
+            dc.DrawLine(xPen, new Point(12.5, 11.8), new Point(7.5, 16.8));
         }
         else
         {
-            // 3 ascending volume bars centered in the 10px open window between the thin earcups
-            DrawRoundBar(dc, 7.4, 14.5, 17.5, bucket >= 1 ? activeBrush : inactiveBrush);
-            DrawRoundBar(dc, 10.0, 12.5, 17.5, bucket >= 2 ? activeBrush : inactiveBrush);
-            DrawRoundBar(dc, 12.6, 10.5, 17.5, bucket >= 3 ? activeBrush : inactiveBrush);
+            // 3 ascending volume bars centered in the open window between the earcups
+            DrawRoundBar(dc, 7.3, 14.3, 17.5, bucket >= 1 ? activeBrush : inactiveBrush);
+            DrawRoundBar(dc, 10.0, 12.1, 17.5, bucket >= 2 ? activeBrush : inactiveBrush);
+            DrawRoundBar(dc, 12.7, 9.9, 17.5, bucket >= 3 ? activeBrush : inactiveBrush);
         }
 
         dc.Pop();
@@ -197,7 +207,7 @@ internal sealed class TrayAudioIconRenderer
 
     private static void DrawRoundBar(DrawingContext dc, double cx, double y1, double y2, Brush brush)
     {
-        var pen = new Pen(brush, 1.25)
+        var pen = new Pen(brush, 1.4)
         {
             StartLineCap = PenLineCap.Round,
             EndLineCap = PenLineCap.Round,
