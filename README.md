@@ -1,57 +1,161 @@
-# SoundBar
+<div align="center">
 
-A lightweight, native-feeling Windows 11 media control center, volume mixer, taskbar widget, audio device switcher, and Pano Scrobbler companion — built with .NET 10 and WPF.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-light.svg">
+  <img alt="SoundBar — Media, Volume, Audio Switcher, and Pano Scrobbler for Windows 11" src="docs/assets/hero-dark.svg" width="540">
+</picture>
 
-> **Fork notice (GPL-3.0):** SoundBar is an independent, substantially modified fork of [FluentFlyout](https://github.com/unchihugo/FluentFlyout) (originally based on `v2.17.0`). It is not affiliated with or endorsed by the FluentFlyout authors. See [License & Attribution](#license--attribution) below.
+<p>
+  <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-38BDF8?style=flat-square&labelColor=0F172A">
+  <img alt="Windows 11 x64" src="https://img.shields.io/badge/Windows-11%20x64-0284C7?style=flat-square&labelColor=0F172A">
+  <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10%20WPF-6366F1?style=flat-square&labelColor=0F172A">
+  <img alt="License GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0--or--later-22C55E?style=flat-square&labelColor=0F172A">
+  <img alt="Tests 78 passing" src="https://img.shields.io/badge/tests-78%20passing-10B981?style=flat-square&labelColor=0F172A">
+</p>
 
-## Features
+**One fast, native Windows 11 audio hub instead of three separate tray apps.**  
+Media controls, per-app volume mixer, headphone/mic hotkeys, taskbar widget, and live Pano Scrobbler status — with zero telemetry and zero paywalls.
 
-- **Media Flyout**
-  - Album art, track title/artist, Play-centered layout option, playback controls, Repeat/Shuffle, and instant click-to-seek timeline.
-  - Multi-session bottom bar for switching between active media players (e.g. browser + desktop music app) with deterministic state management.
-  - Sticky media key routing so hardware play/pause keys continue controlling the last active player.
-- **Volume Flyout & App Mixer**
-  - Clean unified flyout without harsh window drop shadows, expandable into a per-application volume mixer (`Ctrl + Alt + V`).
-  - Automatic non-overlapping vertical stacking with Media Flyout and Device Switch notifications.
-- **Taskbar Widget**
-  - Compact media widget embedded on the Windows taskbar with configurable position, padding, marquee scrolling, playback controls, cover progress, and mouse-wheel volume control.
-- **Audio Device Switcher**
-  - Built-in replacement for SoundSwitch: separate cycles and global hotkeys for **Playback** (`Ctrl + Alt + F11`) and **Recording** (`Ctrl + Alt + F12`) devices.
-  - Custom device display names (aliases), optional communications device sync, 6-position switch notification flyout, and quick-switch tray submenus.
-- **Zero-Config Pano Scrobbler Integration**
-  - Automatically detects a local Pano Scrobbler installation and displays live scrobbling status (dimmed / waiting / scrobbled / queued-error) with smooth animated transitions in both Media Flyout and Taskbar Widget.
-- **Lean & Fast**
-  - English and Russian localization (`en-US`, `ru`).
-  - No telemetry, no Store/Premium gates, no background update checkers, and isolated configuration/logs in `%APPDATA%\SoundBar`.
-  - Native mouse Back/Forward (`XButton1`/`XButton2`) navigation in Settings.
+<br>
 
-## Requirements
+<img src="docs/screenshots/flyouts.png" alt="SoundBar Media Flyout with multi-player switcher bar and unified Volume Flyout" width="420">
 
-- Windows 10 (build 22000+) / Windows 11 (`x64`)
-- [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) (for framework-dependent builds)
+</div>
 
-## Building & Testing
+<br>
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/before-after-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/before-after-light.svg">
+  <img alt="Before: 3 separate tray apps vs After: one lean SoundBar" src="docs/assets/before-after-dark.svg" width="760">
+</picture>
+</div>
+
+<details>
+<summary>Text summary of the Before → After comparison</summary>
+
+- **Before (3 separate tray apps):** A media flyout bundled with telemetry and Store prompts, SoundSwitch running in the background for audio outputs, and guessing whether Pano Scrobbler actually submitted your track.
+- **After (1 lean SoundBar):** Unified Media + Volume + Device flyouts that never overlap, separate playback and microphone hotkeys with custom device names, live 4-state Pano status, and zero telemetry.
+
+</details>
+
+<br>
+
+| | | |
+| :--- | :--- | :--- |
+| [**Media + Volume Flyouts**](#media--volume-that-actually-behave)<br>Multi-player switching & mixer with zero jitter | [**Audio Device Switcher**](#goodbye-soundswitch)<br>Separate playback & mic hotkeys with custom aliases | [**Zero-Config Pano Status**](#zero-config-pano-scrobbler)<br>4-state live scrobble badge — no setup required |
+| [**Taskbar Widget & Hub**](#control-center--taskbar-widget)<br>Compact taskbar bar + mouse-wheel volume | [**Built-in Polish**](#everything-else-you-expect-yes-its-built-in)<br>EN/RU, mouse Back/Forward, fullscreen-safe | [**Quick Start**](#quick-start)<br>Run in 30 seconds on Windows 11 (`x64`) |
+
+---
+
+## Media & Volume that actually behave
+
+Most Windows media overlays feel great for five minutes — until you have music playing in one app and a video paused in another. Switch players and the card jumps, disappears, or loses your seekbar. Press volume up and two flyouts collide on top of each other.
+
+**SoundBar fixes the daily friction:**
+
+- **Instant multi-player switching:** Every active player sits in a clean bottom bar inside the Media Flyout. Click between your music app and browser tabs without the panel shrinking, flickering, or vanishing.
+- **Play-centered layout:** Enable centered mode and the **Play/Pause** button becomes the true visual anchor — not an off-center text block.
+- **Sticky hardware keys:** Your keyboard's media keys stay locked onto the last player you actually used instead of randomly hijacking a background browser tab.
+- **Unified, non-overlapping stack:** Media, Volume Mixer (`Ctrl + Alt + V`), and Device Switch cards share the same crisp borderless Fluent surface without muddy drop shadows — and stack cleanly with an exact `8 px` gap.
+
+---
+
+## Goodbye, SoundSwitch
+
+Switching between speakers and headphones — or jumping from a desk mic to a headset mic before a call — shouldn't require a second tray utility with a 2012 interface.
+
+<div align="center">
+  <img src="docs/screenshots/settings-audio-devices.png" alt="SoundBar Audio Devices page with Playback and Recording tabs, hotkeys, and custom aliases" width="760">
+  <br><br>
+  <img src="docs/screenshots/device-switch.png" alt="SoundBar device switch flyout notification showing custom alias" width="360">
+</div>
+
+<br>
+
+- **Two independent cycles:** Cycle **Playback** devices (`Ctrl + Alt + F11`) and **Recording** microphones (`Ctrl + Alt + F12`) on completely separate shortcuts.
+- **Human names, not driver soup:** Rename `Desktop Monitors (USB Audio DAC)` or `Studio Wireless Headset (Game)` to **Speakers** and **Headphones** inline — press `Enter` to save, `Esc` to cancel.
+- **Communications sync:** Optionally switch Windows' default communications device together with the main device so Discord and calls follow you automatically.
+- **Tray quick-switch & 6 flyout positions:** Pick any device directly from the tray menu, and place the switch notification in any corner or edge of your screen.
+
+---
+
+## Zero-Config Pano Scrobbler
+
+If you scrobble with **Pano Scrobbler** on Windows, you know the pain: either you don't know if a track actually went through, or you have to wire up brittle external keys.
+
+Drop **SoundBar** next to Pano and it just works — tracking live scrobble activity and queued failures automatically in both the Media Flyout and the Taskbar Widget:
+
+| State | Visual | What it means |
+| :--- | :--- | :--- |
+| **Offline** | Dimmed Pano emblem | Pano Scrobbler is not running (click to launch it) |
+| **Waiting** | Crisp white emblem | Track detected — waiting for the scrobble threshold |
+| **Scrobbled** | Green check badge | Confirmed submitted by Pano |
+| **Queued / Error** | Red cross badge | Delivery failed — queued locally by Pano for retry |
+
+---
+
+## Control Center & Taskbar Widget
+
+Everything lives in one uncluttered Fluent 2 window — no nested promo banners, no dead toggles, and native **mouse Back / Forward** navigation (`XButton1` / `XButton2`) just like a browser.
+
+<div align="center">
+  <img src="docs/screenshots/settings-home.png" alt="SoundBar Settings Dashboard" width="760">
+</div>
+
+<br>
+
+Pair it with the built-in **Taskbar Widget** for always-visible track info right on your Windows taskbar — with mouse-wheel volume control, smooth marquee scrolling for long titles, cover progress, and one-click flyout expansion.
+
+---
+
+## Everything else you expect (yes, it's built in)
+
+| Experience | Controls | Customization | Hygiene |
+| :--- | :--- | :--- | :--- |
+| Instant click-to-seek | Per-app Volume Mixer | Album-art accent color | **Zero** telemetry |
+| Instant click-to-volume | App whitelist / blacklist | Acrylic opacity slider | **Zero** Store / PRO gates |
+| DirectX fullscreen guard | Pause other players | 6 flyout positions | Isolated `%APPDATA%\SoundBar` |
+| English & Russian UI | Export / Import settings | Light, Dark & System theme | 78 automated unit tests |
+
+---
+
+## Quick Start
+
+### Requirements
+- **Windows 10 (22000+) / Windows 11** (`x64`)
+- **[.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)**
+
+### Build & Run from Source
 
 ```powershell
-# Build and run unit tests
+git clone https://github.com/VoyagerVPN/SoundBar.git
+cd SoundBar
+
+# Run the full test suite (78 tests)
 dotnet test SoundBar.sln -c Release -p:Platform=x64
 
-# Publish framework-dependent win-x64 build
+# Publish a clean win-x64 build
 dotnet publish SoundBar/SoundBar.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained false -o ./publish
 ```
 
-## Project Structure
+<details>
+<summary>Default hotkeys & isolated data paths</summary>
 
-- `SoundBar/` — main WPF application (`net10.0-windows10.0.22000.0`, `win-x64`).
-- `SoundBar.Tests/` — xUnit test suite covering the Media Flyout state machine, layout invariants, sticky command router, audio device cycle selector, Pano log/SQLite status pipeline, and settings navigation history.
+- `Ctrl + Alt + V` — Toggle Volume Flyout & Mixer
+- `Ctrl + Alt + F11` — Cycle selected Playback devices
+- `Ctrl + Alt + F12` — Cycle selected Recording devices
+- Settings & logs: `%APPDATA%\SoundBar` (never touches FluentFlyout settings)
+
+</details>
+
+---
 
 ## License & Attribution
 
-SoundBar is licensed under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`). See [LICENSE](LICENSE) for the full text.
+SoundBar is free software licensed under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`). See [LICENSE](LICENSE) for the full license text.
 
-- **Original project:** [FluentFlyout](https://github.com/unchihugo/FluentFlyout) — Copyright (c) 2024–2026 The FluentFlyout Authors (Hugo Li and contributors), licensed under GPL-3.0-or-later.
-- **Modifications in SoundBar (2026):**
-  - Removed telemetry, experiments, Microsoft Store / Premium licensing gates, auto-updater, onboarding, toast notifications, lock-keys flyout, next-up flyout, audio visualizer, settings search source generator, and extra locales.
-  - Added built-in Audio Device Switcher (Playback & Recording cycles, aliases, global hotkeys, flyout, and tray submenus).
-  - Added resilient zero-config Pano Scrobbler integration with log tailing, WAL-safe SQLite pending scrobble checks, and 4-state animated indicator.
-  - Replaced ad-hoc media session UI updates with a deterministic state machine (`MediaFlyoutStateMachine`), unified flyout window styling, and unit test coverage.
+- **Based on:** [FluentFlyout](https://github.com/unchihugo/FluentFlyout) — Copyright (c) 2024–2026 The FluentFlyout Authors (Hugo Li and contributors), licensed under `GPL-3.0-or-later`.
+- **Modified fork notice:** SoundBar is an independent derivative work created in 2026. Major changes from upstream `v2.17.0` include removing telemetry, Microsoft Store/Premium gates, auto-updater, onboarding, lock-keys/next-up/visualizer modules, and extra locales; adding a built-in Audio Device Switcher and zero-config Pano Scrobbler integration; introducing deterministic multi-session flyout state management, unified borderless flyout styling, and a 78-test automated suite.

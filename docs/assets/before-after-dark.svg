@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 170" width="820" height="170" fill="none">
+  <!-- Left: Before -->
+  <rect x="12" y="16" width="330" height="138" rx="14" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+  <text x="34" y="44" font-family="'Segoe UI', -apple-system, sans-serif" font-size="12" font-weight="700" letter-spacing="1.2" fill="#8B949E">BEFORE · 3 SEPARATE TRAY APPS</text>
+  <text x="34" y="74" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14" font-weight="500" fill="#C9D1D9">×  Media flyout + telemetry &amp; Store prompts</text>
+  <text x="34" y="102" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14" font-weight="500" fill="#C9D1D9">×  SoundSwitch running in the background</text>
+  <text x="34" y="130" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14" font-weight="500" fill="#C9D1D9">×  Guessing if Pano actually scrobbled</text>
+
+  <!-- Arrow -->
+  <path d="M 366 85 L 434 85 M 422 73 L 435 85 L 422 97" stroke="#38BDF8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Right: After -->
+  <rect x="458" y="16" width="350" height="138" rx="14" fill="#0F1D2E" stroke="#38BDF8" stroke-width="1.5"/>
+  <text x="480" y="44" font-family="'Segoe UI', -apple-system, sans-serif" font-size="12" font-weight="700" letter-spacing="1.2" fill="#38BDF8">AFTER · ONE LEAN SOUNDBAR</text>
+  <text x="480" y="74" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14" font-weight="600" fill="#F0F6FC">✓  Unified Media + Volume + Device flyouts</text>
+  <text x="480" y="102" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14" font-weight="600" fill="#F0F6FC">✓  Separate playback &amp; mic hotkeys + aliases</text>
+  <text x="480" y="130" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14" font-weight="600" fill="#F0F6FC">✓  Live 4-state Pano status · 0 telemetry</text>
+</svg>
