@@ -18,6 +18,8 @@ public partial class SettingsWindow : FluentWindow
     private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
     private static SettingsWindow? instance;
     private ScrollViewer? _contentScrollViewer;
+    private readonly NavigationHistoryStack<Type> _navHistory = new();
+    private bool _isHistoryNavigation;
 
     public SettingsWindow()
     {
@@ -60,6 +62,7 @@ public partial class SettingsWindow : FluentWindow
             WindowState = WindowState.Maximized;
 
         Closed += (_, _) => instance = null;
+        PreviewMouseDown += SettingsWindow_PreviewMouseDown;
         DataContext = SettingsManager.Current;
 
         RootNavigation.SetCurrentValue(NavigationView.IsPaneOpenProperty, false);
@@ -100,13 +103,19 @@ public partial class SettingsWindow : FluentWindow
     {
         RootNavigation.IsPaneOpen = false;
         RootNavigation.Navigate(typeof(HomePage));
+        _navHistory.Visit(typeof(HomePage));
 
         await Task.Delay(100);
         RootNavigation.IsPaneOpen = true;
         await Task.Delay(10);
         RootNavigation.IsPaneOpen = false;
 
-        RootNavigation.Navigated += (_, _) => ResetScrollPosition();
+        RootNavigation.Navigated += (_, args) =>
+        {
+            if (!_isHistoryNavigation && args.Page?.GetType() is { } pageType)
+                _navHistory.Visit(pageType);
+            ResetScrollPosition();
+        };
 
         SettingsManager.Current.PropertyChanged += async (_, args) =>
         {
@@ -133,6 +142,39 @@ public partial class SettingsWindow : FluentWindow
                 Owner = this
             };
             changelogWindow.Show();
+        }
+    }
+
+    private void SettingsWindow_PreviewMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == System.Windows.Input.MouseButton.XButton1)
+        {
+            if (_navHistory.GoBack() is { } backPage)
+            {
+                NavigateFromHistory(backPage);
+                e.Handled = true;
+            }
+        }
+        else if (e.ChangedButton == System.Windows.Input.MouseButton.XButton2)
+        {
+            if (_navHistory.GoForward() is { } forwardPage)
+            {
+                NavigateFromHistory(forwardPage);
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void NavigateFromHistory(Type targetPage)
+    {
+        _isHistoryNavigation = true;
+        try
+        {
+            RootNavigation.Navigate(targetPage);
+        }
+        finally
+        {
+            _isHistoryNavigation = false;
         }
     }
 

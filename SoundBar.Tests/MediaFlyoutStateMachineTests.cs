@@ -258,4 +258,25 @@ public class MediaFlyoutStateMachineTests
         Assert.Equal(334, width);
         Assert.Equal(652, top); // 718 - 58 - 8 -> cleanly above Volume Flyout!
     }
+
+    [Fact]
+    public void NavigationHistoryStack_SupportsBackForwardAndClearsForwardOnNewVisit()
+    {
+        var history = new FluentFlyoutWPF.Classes.Utils.NavigationHistoryStack<string>();
+        history.Visit("Home");
+        history.Visit("AudioDevices");
+        history.Visit("Pano");
+
+        Assert.True(history.CanGoBack);
+        Assert.False(history.CanGoForward);
+
+        Assert.Equal("AudioDevices", history.GoBack());
+        Assert.Equal("Home", history.GoBack());
+        Assert.Null(history.GoBack());
+
+        Assert.Equal("AudioDevices", history.GoForward());
+        history.Visit("System");
+        Assert.False(history.CanGoForward);
+        Assert.Equal("AudioDevices", history.GoBack());
+    }
 }
