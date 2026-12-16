@@ -58,7 +58,7 @@
     <system:String x:Key="TrayIconLeftClickOption2"> Отобразить всплывающий плеер</system:String>
     <system:String x:Key="TrayIconLeftClickOption3"> Открыть микшер громкости</system:String>
     <system:String x:Key="DynamicAudioTrayIconTitle">Динамическая иконка звука</system:String>
-    <system:String x:Key="DynamicAudioTrayIconDescription">Показывать активное устройство вывода и полоску громкости внизу иконки</system:String>
+    <system:String x:Key="DynamicAudioTrayIconDescription">Показывать системную иконку Windows 11 с текущим устройством и уровнем громкости</system:String>
     <system:String x:Key="TrayScrollFeedbackTitle">Индикатор громкости при прокрутке</system:String>
     <system:String x:Key="TrayScrollFeedbackDescription">Что показывать при прокрутке колеса мыши над иконкой в трее</system:String>
     <system:String x:Key="TrayScrollFeedbackFlyout">Панель громкости</system:String>
