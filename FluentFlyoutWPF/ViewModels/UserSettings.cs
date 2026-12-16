@@ -1112,32 +1112,10 @@ public partial class UserSettings : ObservableObject
         widget.Dispatcher.Invoke(widget.UpdateMarquees);
     }
 
-    partial void OnTaskbarVisualizerEnabledChanged(bool oldValue, bool newValue)
-    {
-        if (oldValue == newValue || _initializing) return;
-        TaskbarVisualizerControl.OnTaskbarVisualizerEnabledChanged(newValue);
-        UpdateTaskbar();
-    }
-
-    partial void OnTaskbarVisualizerBarCountChanged(int oldValue, int newValue)
-    {
-        if (oldValue == newValue || _initializing) return;
-        Visualizer.ResizeBarList(newValue);
-    }
-
-    partial void OnTaskbarVisualizerBaselineChanged(bool oldValue, bool newValue)
-    {
-        if (oldValue == newValue || _initializing || newValue == false) return;
-        TaskbarVisualizerHasContent = true;
-    }
-
-    partial void OnTaskbarVisualizerBaselineAutoHideChanged(bool oldValue, bool newValue)
-    {
-        if (oldValue == newValue || _initializing) return;
-        // If newValue is true, refresh the visualizer by hiding it:
-        // if audio is playing, it will be shown again, if not, it will remain hidden.
-        TaskbarVisualizerHasContent = !newValue;
-    }
+    partial void OnTaskbarVisualizerEnabledChanged(bool oldValue, bool newValue) { }
+    partial void OnTaskbarVisualizerBarCountChanged(int oldValue, int newValue) { }
+    partial void OnTaskbarVisualizerBaselineChanged(bool oldValue, bool newValue) { }
+    partial void OnTaskbarVisualizerBaselineAutoHideChanged(bool oldValue, bool newValue) { }
 
     partial void OnUseAlbumArtAsAccentColorChanged(bool oldValue, bool newValue)
     {

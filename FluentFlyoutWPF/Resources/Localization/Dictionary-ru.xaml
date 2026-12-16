@@ -308,4 +308,7 @@
     <system:String x:Key="TaskbarWidgetShowMediaPlayerIconDescription">Отображает значок медиаплеера в правом нижнем углу обложки альбома</system:String>
     <system:String x:Key="ChangelogAllUpdatesTitle">Все обновления</system:String>
     <system:String x:Key="ChangelogOpenOnlineButton">Открыть список изменений</system:String>
+    <system:String x:Key="TrayIcon_ShowFlyout">Показать Flyout</system:String>
+    <system:String x:Key="TrayIcon_PlaybackDevice">Устройство воспроизведения</system:String>
+    <system:String x:Key="TrayIcon_RecordingDevice">Устройство звукозаписи</system:String>
 </ResourceDictionary>

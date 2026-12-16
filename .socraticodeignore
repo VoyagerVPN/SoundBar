@@ -1,0 +1,18 @@
+# SocratiCode indexing scope
+.lab/
+.tmp/
+.temp/
+.cache/
+node_modules/
+.git/
+.cache/
+.temp/
+.tmp/
+.lab/
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/build/
+**/TestResults/
+*.log

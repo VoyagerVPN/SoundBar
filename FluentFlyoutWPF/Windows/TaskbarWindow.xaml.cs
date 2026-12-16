@@ -357,7 +357,7 @@ on_error:
             return;
 
         // Check premium status before allowing widget to be displayed
-        if (!SettingsManager.Current.TaskbarWidgetEnabled || !SettingsManager.Current.IsPremiumUnlocked)
+        if (!SettingsManager.Current.TaskbarWidgetEnabled)
             return;
 
         try
@@ -504,7 +504,6 @@ on_error:
             int containerHeight = taskbarHeight;
 
             Widget.SetSmallTaskbarMode(isSmallTaskbar);
-            TaskbarVisualizer.SetSmallTaskbarMode(isSmallTaskbar);
 
             // Following SetWindowPos will set the position relative to the parent window,
             // so those coordinates need to be converted.
@@ -521,9 +520,8 @@ on_error:
                      containerWidth, containerHeight,
                      SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS | SWP_SHOWWINDOW);
             var wRect = PositionWidget(taskbarHandle, taskbarRect, dpiScale, isMainTaskbarSelected, isVertical);
-            var vRect = PositionVisualizer(taskbarHandle, taskbarRect, dpiScale, isMainTaskbarSelected, isVertical);
 
-            UpdateWindowRegion(taskbarWindowHandle, wRect, vRect);
+            UpdateWindowRegion(taskbarWindowHandle, wRect, Rect.Empty);
 
             _lastSelectedMonitor = SettingsManager.Current.TaskbarWidgetSelectedMonitor;
         }
@@ -581,9 +579,6 @@ on_error:
             case 0: // near start (left for horizontal, top for vertical)
                 primaryPos = 20;
 
-                if (SettingsManager.Current.TaskbarVisualizerEnabled && SettingsManager.Current.TaskbarVisualizerPosition == 0)
-                    primaryPos += (int)(TaskbarVisualizer.Width * dpiScale) + 4;
-
                 if (!SettingsManager.Current.TaskbarWidgetPadding)
                     break;
 
@@ -616,20 +611,11 @@ on_error:
 
             case 1: // center of the taskbar
                 primaryPos = (primarySize - physicalWidth) / 2;
-
-                if (SettingsManager.Current.TaskbarVisualizerEnabled)
-                    if (SettingsManager.Current.TaskbarVisualizerPosition == 0)
-                        primaryPos += (int)(TaskbarVisualizer.Width * dpiScale) / 2 + 4;
-                    else
-                        primaryPos -= (int)(TaskbarVisualizer.Width * dpiScale) / 2 - 4;
                 break;
 
             case 2: // near end (right for horizontal, bottom for vertical)
                 try
                 {
-                    if (SettingsManager.Current.TaskbarVisualizerEnabled && SettingsManager.Current.TaskbarVisualizerPosition == 1)
-                        primaryPos -= (int)(TaskbarVisualizer.Width * dpiScale) - 4;
-
                     // Horizontal only: try to position next to native Widgets button on the end side
                     if (!isVertical && SettingsManager.Current.TaskbarWidgetPadding)
                     {
@@ -736,62 +722,9 @@ on_error:
         return new Rect(Canvas.GetLeft(Widget) * dpiScale, Canvas.GetTop(Widget) * dpiScale, rectW, rectH);
     }
 
-    private Rect PositionVisualizer(IntPtr taskbarHandle, RECT taskbarRect, double dpiScale, bool isMainTaskbarSelected, bool isVertical)
-    {
-        if (!SettingsManager.Current.TaskbarVisualizerEnabled)
-            return Rect.Empty;
-
-        // Rotate visualizer 90° on vertical taskbar so it fits the slim width
-        TaskbarVisualizer.LayoutTransform = isVertical ? new System.Windows.Media.RotateTransform(90) : null;
-
-        int taskbarHeight = taskbarRect.Bottom - taskbarRect.Top;
-        int taskbarWidth = taskbarRect.Right - taskbarRect.Left;
-
-        // TaskbarVisualizer.Height (40) is the cross-axis extent for both orientations:
-        //   horizontal: actual height = 40, centered vertically (-1 to match native element alignment)
-        //   vertical:   visual width after rotation = 40, centered horizontally
-        int crossSize = isVertical ? taskbarWidth : taskbarHeight;
-        int crossOffset = isVertical ? 0 : -1; // -1 aligns with native taskbar elements on horizontal
-        int crossPos = (crossSize - (int)(TaskbarVisualizer.Height * dpiScale)) / 2 + crossOffset;
-
-        // TaskbarVisualizer.Width (84) is the primary-axis extent for both orientations:
-        //   horizontal: actual width = 84
-        //   vertical:   visual height after rotation = 84
-        // Position adjacent to the widget along the primary axis
-        double widgetPrimaryStart = isVertical ? Canvas.GetTop(Widget) : Canvas.GetLeft(Widget);
-        int primaryPos;
-
-        switch (SettingsManager.Current.TaskbarVisualizerPosition)
-        {
-            case 0: // before widget (left for horizontal, above for vertical)
-                primaryPos = (int)(widgetPrimaryStart * dpiScale) - (int)(TaskbarVisualizer.Width * dpiScale);
-                break;
-
-            case 1: // after widget (right for horizontal, below for vertical)
-                // Widget.Width holds the logical width; after 90° rotation its visual height = Widget.Width * dpiScale
-                primaryPos = (int)(widgetPrimaryStart * dpiScale) + (int)(Widget.Width * dpiScale);
-                break;
-
-            default:
-                primaryPos = 0;
-                break;
-        }
-
-        // Set visualizer position within canvas
-        // primaryPos → left (horizontal) or top (vertical); crossPos → top (horizontal) or left (vertical)
-        Canvas.SetLeft(TaskbarVisualizer, (isVertical ? crossPos : primaryPos) / dpiScale);
-        Canvas.SetTop(TaskbarVisualizer, (isVertical ? primaryPos : crossPos) / dpiScale);
-
-        // After 90° LayoutTransform the visual bounding rect has swapped dimensions
-        double rectW = isVertical ? TaskbarVisualizer.Height * dpiScale : TaskbarVisualizer.Width * dpiScale;
-        double rectH = isVertical ? TaskbarVisualizer.Width * dpiScale : TaskbarVisualizer.Height * dpiScale;
-        return new Rect(Canvas.GetLeft(TaskbarVisualizer) * dpiScale, Canvas.GetTop(TaskbarVisualizer) * dpiScale, rectW, rectH);
-    }
-
     public void UpdateUi(string title, string artist, BitmapImage? icon, GlobalSystemMediaTransportControlsSessionPlaybackStatus? playbackStatus, GlobalSystemMediaTransportControlsSessionPlaybackControls? playbackControls = null, ImageSource? mediaPlayerIcon = null)
     {
-        // Check premium status - hide widget if not unlocked
-        if ((!SettingsManager.Current.TaskbarWidgetEnabled || !SettingsManager.Current.IsPremiumUnlocked))
+        if (!SettingsManager.Current.TaskbarWidgetEnabled)
         {
             if (_timer.IsEnabled) // pause timer to save resources
                 _timer.Stop();
@@ -876,7 +809,7 @@ on_error:
 
     public void UpdatePlaybackProgress(TimeSpan position, TimeSpan duration, DateTimeOffset lastUpdatedAt, bool isPlaying)
     {
-        if (!SettingsManager.Current.TaskbarWidgetEnabled || !SettingsManager.Current.IsPremiumUnlocked)
+        if (!SettingsManager.Current.TaskbarWidgetEnabled)
         {
             Widget.StopPlaybackProgress();
             return;

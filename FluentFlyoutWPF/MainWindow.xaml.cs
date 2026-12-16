@@ -59,10 +59,8 @@ public partial class MainWindow : MicaWindow
     private bool _mediaSessionSupportsSeekbar = false; // default off to handle initialization
     private bool _acrylicEnabled = false; // default off to handle initialization
 
-    static Mutex singleton = new Mutex(true, "FluentFlyout"); // to prevent multiple instances of the app
+    static Mutex singleton = new Mutex(true, "SoundBar"); // to prevent multiple instances of the app
     private bool _volumeShortcutKeyDown;
-    private NextUpWindow? nextUpWindow = null; // to prevent multiple instances of NextUpWindow
-    private string currentTitle = ""; // to prevent NextUpWindow from showing the same song
 
     private readonly int _seekbarUpdateInterval = 300;
     private readonly Timer _positionTimer;
@@ -70,7 +68,6 @@ public partial class MainWindow : MicaWindow
     private bool _isDragging;
     private bool _isHiding = true;
 
-    private LockWindow? lockWindow;
     private DateTime _lastSelfUpdateTimestamp = DateTime.MinValue;
 
     internal TaskbarWindow? taskbarWindow;
@@ -201,23 +198,12 @@ public partial class MainWindow : MicaWindow
         }
 
         string previousVersion = SettingsManager.Current.LastKnownVersion;
-        _ = CheckForExperimentsOnStartupAsync(previousVersion);
 
-        // apply other things on new thread
         Dispatcher.Invoke(() =>
         {
             LocalizationManager.ApplyLocalization();
 
-            string currentVersion;
-            try // update last known version. gets the version of the app, works only in release mode
-            {
-                var version = Package.Current.Id.Version;
-                currentVersion = $"v{version.Major}.{version.Minor}.{version.Build}";
-            }
-            catch
-            {
-                currentVersion = "debug";
-            }
+            string currentVersion = ChangelogService.CurrentVersion;
 
             if (string.IsNullOrWhiteSpace(SettingsManager.Current.LastViewedChangelogVersion))
             {
@@ -226,64 +212,10 @@ public partial class MainWindow : MicaWindow
             }
 
             SettingsManager.Current.LastKnownVersion = currentVersion;
-            Logger.Info($"Current version: {SettingsManager.Current.LastKnownVersion}");
+            Logger.Info($"SoundBar version: {SettingsManager.Current.LastKnownVersion}");
 
-            Notifications.ShowFirstOrUpdateNotification(previousVersion, SettingsManager.Current.LastKnownVersion);
             FlowDirection = SettingsManager.Current.FlowDirection;
-
-            // check for updates on startup
-            _ = CheckForUpdatesOnStartupAsync();
         });
-    }
-
-    private async Task CheckForExperimentsOnStartupAsync(string previousVersion)
-    {
-        OnboardingExperiment(previousVersion);
-    }
-
-    private void OnboardingExperiment(string previousVersion)
-    {
-        // show onboarding to new users (no previous version stored = user has never run the app before)
-        if (string.IsNullOrEmpty(previousVersion))
-        {
-            if (ExperimentsService.HasExperiments)
-            {
-                if (ExperimentsService.CheckUuidInExperiment("onboarding") == "A")
-                    OnboardingWindow.ShowInstance();
-                else
-                {
-                    SettingsWindow.ShowInstance();
-                    _ = TelemetryService.SendTelemetryEventAsync("onboarding_completed", "onboarding");
-                }
-            }
-            else
-                OnboardingWindow.ShowInstance();
-        }
-    }
-
-    private async Task CheckForUpdatesOnStartupAsync()
-    {
-        try
-        {
-            var result = await UpdateCheckerService.CheckForUpdatesAsync(SettingsManager.Current.LastKnownVersion);
-
-            if (result.Success)
-            {
-                UpdateState.Current.IsUpdateAvailable = result.IsUpdateAvailable;
-                UpdateState.Current.NewestVersion = result.NewestVersion;
-                UpdateState.Current.UpdateUrl = result.UpdateUrl;
-                UpdateState.Current.LastUpdateCheck = result.CheckedAt;
-
-                if (result.IsUpdateAvailable)
-                {
-                    Notifications.ShowUpdateAvailableNotification(result.NewestVersion, result.UpdateUrl);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Logger.Error(ex, "Failed to check for updates on startup");
-        }
     }
 
     public bool IsSessionAllowed(MediaSession? session)
@@ -895,46 +827,6 @@ public partial class MainWindow : MicaWindow
 
         pauseOtherMediaSessionsIfNeeded(mediaSession);
 
-        if (SettingsManager.Current.NextUpEnabled && !FullscreenDetector.IsFullscreenApplicationRunning()) // show NextUpWindow if enabled in settings
-        {
-            void createNewNextUpWindow()
-            {
-                Dispatcher.Invoke(() =>
-                {
-                    if (nextUpWindow == null && playbackInfo.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) // double-check within the Dispatcher to prevent race conditions
-                    {
-                        nextUpWindow = new NextUpWindow(songInfo.Title, songInfo.Artist, thumbnail);
-                        currentTitle = songInfo.Title;
-                        nextUpWindow.Closed += (s, e) => nextUpWindow = null; // set nextUpWindow to null when closed
-                    }
-                });
-            }
-
-            if (nextUpWindow == null && IsVisible == false && songInfo.Thumbnail != null && currentTitle != songInfo.Title)
-            {
-                createNewNextUpWindow();
-            }
-            else if (nextUpWindow != null && !onlyThumbnailChanged)
-            {
-                Dispatcher.Invoke(() =>
-                {
-                    if (nextUpWindow != null)
-                    {
-                        WindowHelper.SetVisibility(nextUpWindow, false); // prevents rare flickering during rapid closing
-                        nextUpWindow.Close(); // must be cleared by the Closed event
-                    }
-                });
-                createNewNextUpWindow();
-            }
-            else if (nextUpWindow != null && songInfo.Thumbnail != null)
-            {
-                Dispatcher.Invoke(() =>
-                {
-                    nextUpWindow?.UpdateThumbnail(thumbnail);
-                });
-            }
-        }
-
         if (IsVisible)
         {
             var focusedSession = GetActiveMediaSession();
@@ -1020,41 +912,9 @@ public partial class MainWindow : MicaWindow
             }
 
             // Don't check media/volume: WndProc() already handles media and volume keys, so it's redundant and can cause triggers even on rebound keys.
-
-            if (SettingsManager.Current.LockKeysEnabled
-                && !FullscreenDetector.IsFullscreenApplicationRunning()
-                && isKeyUp)
-            {
-                if (vkCode == 0x14 && SettingsManager.Current.LockKeysCapsEnabled) // Caps Lock
-                {
-                    ShowLockFlyoutAfterHook(FindResource("LockWindow_CapsLock").ToString(), Keyboard.IsKeyToggled(Key.CapsLock));
-                }
-                else if (vkCode == 0x90 && SettingsManager.Current.LockKeysNumEnabled) // Num Lock
-                {
-                    ShowLockFlyoutAfterHook(FindResource("LockWindow_NumLock").ToString(), Keyboard.IsKeyToggled(Key.NumLock));
-                }
-                else if (vkCode == 0x91 && SettingsManager.Current.LockKeysScrollEnabled) // Scroll Lock
-                {
-                    ShowLockFlyoutAfterHook(FindResource("LockWindow_ScrollLock").ToString(), Keyboard.IsKeyToggled(Key.Scroll));
-                }
-                else if (vkCode == 0x2D && SettingsManager.Current.LockKeysInsertEnabled) // Insert
-                {
-                    ShowLockFlyoutAfterHook("Insert", Keyboard.IsKeyToggled(Key.Insert));
-                }
-            }
         }
         return CallNextHookEx(_hookId, nCode, wParam, lParam);
     }
-
-    // Windows holds the key until the hook returns, and it can call the hook while WPF waits inside
-    // its pen and touch code. Creating a window then makes that code throw, so the Lock Keys window
-    // is created and shown after the hook returns. See App.OnDispatcherUnhandledException.
-    private void ShowLockFlyoutAfterHook(string? key, bool isOn) =>
-        Dispatcher.BeginInvoke(() =>
-        {
-            lockWindow ??= new LockWindow();
-            lockWindow.ShowLockFlyout(key, isOn);
-        });
 
     // show the media flyout with debounce
     private bool TryShowMediaFlyoutDebounced()
@@ -1119,12 +979,6 @@ public partial class MainWindow : MicaWindow
         UpdateUI(activeSession);
         if (_seekBarEnabled)
             HandlePlayBackState(activeSession.ControlSession.GetPlaybackInfo().PlaybackStatus);
-
-        if (nextUpWindow != null) // close NextUpWindow if it's open
-        {
-            nextUpWindow.Close();
-            nextUpWindow = null;
-        }
 
         if (_isHiding == true)
         {
@@ -1643,8 +1497,6 @@ public partial class MainWindow : MicaWindow
             cts?.Cancel();
             cts?.Dispose();
 
-            TaskbarVisualizerControl.DisposeVisualizer();
-
             // unhook hooks
             if (_hookId != IntPtr.Zero)
             {
@@ -1653,13 +1505,6 @@ public partial class MainWindow : MicaWindow
             }
 
             DeregisterShellHookWindow(new WindowInteropHelper(this).Handle);
-
-            // clean up other resources
-            if (lockWindow?.IsLoaded == true)
-                lockWindow.Close();
-
-            if (nextUpWindow?.IsLoaded == true)
-                nextUpWindow.Close();
 
             if (taskbarWindow?.IsLoaded == true)
                 taskbarWindow.Close();
@@ -1697,6 +1542,15 @@ public partial class MainWindow : MicaWindow
     private void MicaWindow_MouseEnter(object sender, MouseEventArgs e) // keep the flyout open when mouse is over
     {
         ShowMediaFlyout();
+    }
+
+    private void NotifyIconShowFlyout_Click(object sender, RoutedEventArgs e)
+    {
+        var activeSession = GetActiveMediaSession();
+        if (activeSession == null)
+            ShowVolumeFlyout();
+        else
+            ShowMediaFlyout(withVolume: true);
     }
 
     private void NotifyIconQuit_Click(object sender, RoutedEventArgs e)
@@ -1808,18 +1662,6 @@ public partial class MainWindow : MicaWindow
 
         // These windows retain an HWND for their lifetime. Recreate them so they cannot
         // keep DPI, work-area, taskbar-parent, or UI Automation state from the old topology.
-        if (lockWindow != null)
-        {
-            lockWindow.Close();
-            lockWindow = null;
-        }
-
-        if (nextUpWindow != null)
-        {
-            nextUpWindow.Close();
-            nextUpWindow = null;
-        }
-
         if (volumeMixerWindow != null)
         {
             volumeMixerWindow.Close();
@@ -2058,24 +1900,8 @@ public partial class MainWindow : MicaWindow
             Logger.Error(ex, "Failed to initialize tray icon");
         }
 
-        try
-        {
-            await LicenseManager.Instance.InitializeAsync();
-
-            // Sync license status from LicenseManager to SettingsManager
-            SettingsManager.Current.IsPremiumUnlocked = LicenseManager.Instance.IsPremiumUnlocked;
-            SettingsManager.Current.IsStoreVersion = LicenseManager.Instance.IsStoreVersion;
-            SettingsManager.SaveSettings();
-
-            Logger.Info($"License synced on startup - Store: {SettingsManager.Current.IsStoreVersion}, Premium: {SettingsManager.Current.IsPremiumUnlocked}");
-        }
-        catch (Exception ex)
-        {
-            Logger.Error(ex, "Failed to initialize license");
-        }
-
-        // Add the experiments loading here
-        await ExperimentsService.GetExperimentsAsync();
+        SettingsManager.Current.IsPremiumUnlocked = true;
+        SettingsManager.Current.IsStoreVersion = false;
 
         BitmapHelper.GetDominantColors(1);
         volumeMixerWindow = new VolumeMixerWindow();

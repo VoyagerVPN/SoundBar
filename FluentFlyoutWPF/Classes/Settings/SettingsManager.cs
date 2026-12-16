@@ -17,7 +17,7 @@ public class SettingsManager
 
     private static string SettingsFilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "FluentFlyout",
+        "SoundBar",
         "settings.xml"
     );
 

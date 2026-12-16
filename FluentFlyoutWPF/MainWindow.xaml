@@ -266,33 +266,33 @@
             LeftClick="nIcon_LeftClick" FocusOnLeftClick="False"
             x:Name="nIcon"
             MenuOnRightClick="True"
-            TooltipText="FluentFlyout"
+            TooltipText="SoundBar"
             Icon="/Resources/FluentFlyout2.ico"
             Margin="0,127,0,114" Visibility="Collapsed">
             <tray:NotifyIcon.Menu>
-                <ContextMenu>
+                <ContextMenu x:Name="TrayContextMenu">
+                    <ui:MenuItem x:Name="NotifyIconShowFlyout" Header="{DynamicResource TrayIcon_ShowFlyout}" Click="NotifyIconShowFlyout_Click">
+                        <ui:MenuItem.Icon>
+                            <ui:SymbolIcon Symbol="VideoPlayPause20"/>
+                        </ui:MenuItem.Icon>
+                    </ui:MenuItem>
+                    <Separator />
+                    <ui:MenuItem x:Name="NotifyIconPlaybackDevices" Header="{DynamicResource TrayIcon_PlaybackDevice}">
+                        <ui:MenuItem.Icon>
+                            <ui:SymbolIcon Symbol="Speaker220"/>
+                        </ui:MenuItem.Icon>
+                    </ui:MenuItem>
+                    <ui:MenuItem x:Name="NotifyIconRecordingDevices" Header="{DynamicResource TrayIcon_RecordingDevice}">
+                        <ui:MenuItem.Icon>
+                            <ui:SymbolIcon Symbol="Mic20"/>
+                        </ui:MenuItem.Icon>
+                    </ui:MenuItem>
+                    <Separator />
                     <ui:MenuItem x:Name="NotifyIconSettings" Header="{DynamicResource TrayIcon_SettingsOption}" Click="openSettings">
                         <ui:MenuItem.Icon>
                             <ui:SymbolIcon Symbol="Settings20"/>
                         </ui:MenuItem.Icon>
                     </ui:MenuItem>
-                    <Separator></Separator>
-                    <ui:MenuItem x:Name="NotifyIconRepository" Header="{DynamicResource TrayIcon_GitHubRepositoryOption}" Click="openRepository">
-                        <ui:MenuItem.Icon>
-                            <ui:SymbolIcon Symbol="DocumentChevronDouble20"/>
-                        </ui:MenuItem.Icon>
-                    </ui:MenuItem>
-                    <ui:MenuItem x:Name="NotifyIconViewLogs" Header="{DynamicResource TrayIcon_ViewLogsOption}" Click="openLogsFolder">
-                        <ui:MenuItem.Icon>
-                            <ui:SymbolIcon Symbol="FolderOpen20"/>
-                        </ui:MenuItem.Icon>
-                    </ui:MenuItem>
-                    <ui:MenuItem x:Name="NotifyIconReportBug" Header="{DynamicResource TrayIcon_ReportBugOption}" Click="reportBug">
-                        <ui:MenuItem.Icon>
-                            <ui:SymbolIcon Symbol="Bug20"/>
-                        </ui:MenuItem.Icon>
-                    </ui:MenuItem>
-                    <Separator></Separator>
                     <ui:MenuItem x:Name="NotifyIconQuit" Header="{DynamicResource TrayIcon_QuitOption}" Click="NotifyIconQuit_Click">
                         <ui:MenuItem.Icon>
                             <ui:SymbolIcon Symbol="ArrowExit20"/>
