@@ -62,8 +62,7 @@
     <system:String x:Key="TrayScrollFeedbackTitle">Индикатор громкости при прокрутке</system:String>
     <system:String x:Key="TrayScrollFeedbackDescription">Что показывать при прокрутке колеса мыши над иконкой в трее</system:String>
     <system:String x:Key="TrayScrollFeedbackFlyout">Панель громкости</system:String>
-    <system:String x:Key="TrayScrollFeedbackPopup">Компактный попап</system:String>
-    <system:String x:Key="TrayScrollFeedbackSilent">Без окна (только иконка)</system:String>
+    <system:String x:Key="TrayScrollFeedbackSilent">Стандартная подсказка Windows</system:String>
     <system:String x:Key="TrayScrollStepTitle">Шаг громкости при прокрутке</system:String>
     <system:String x:Key="TrayScrollStepDescription">На сколько процентов менять громкость за один щелчок колеса</system:String>
     <system:String x:Key="TrayIcon_MutedLabel">Без звука</system:String>
@@ -230,6 +229,8 @@
     <system:String x:Key="AudioSwitch_GroupEmpty">Нет устройств</system:String>
     <system:String x:Key="AudioSwitch_AliasPlaceholder">Своё название...</system:String>
     <system:String x:Key="AudioSwitch_IconTypeTooltip">Тип иконки устройства</system:String>
+    <system:String x:Key="AudioSwitch_ColumnIcon">Иконка</system:String>
+    <system:String x:Key="AudioSwitch_ColumnName">Отображаемое имя</system:String>
     <system:String x:Key="AudioSwitch_IconAuto">Авто</system:String>
     <system:String x:Key="AudioSwitch_IconSpeakers">Колонки</system:String>
     <system:String x:Key="AudioSwitch_IconHeadphones">Наушники</system:String>

@@ -76,28 +76,6 @@ public sealed class TrayAudioLogicTests
     }
 
     [Fact]
-    public void ComputePopupAnchor_CentersAboveBottomTaskbarAndClampsToRightEdge()
-    {
-        var placement = TrayAudioLogic.ComputePopupAnchor(
-            iconLeft: 1880,
-            iconTop: 1040,
-            iconWidth: 32,
-            iconHeight: 40,
-            popupWidth: 156,
-            popupHeight: 48,
-            workAreaLeft: 0,
-            workAreaTop: 0,
-            workAreaRight: 1920,
-            workAreaBottom: 1040,
-            gap: 10);
-
-        // Right edge clamped: 1920 - 156 - 8 = 1756
-        Assert.Equal(1756, placement.Left);
-        // Above taskbar: 1040 - 48 - 10 = 982
-        Assert.Equal(982, placement.Top);
-    }
-
-    [Fact]
     public void ResolveEndpointType_UsesExplicitIconOverrideWithoutHeuristics()
     {
         var previous = SettingsManager.Current;

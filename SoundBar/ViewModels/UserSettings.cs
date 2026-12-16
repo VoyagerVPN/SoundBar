@@ -843,7 +843,7 @@ public partial class UserSettings : ObservableObject
     private bool _dynamicAudioTrayIcon = true;
 
     /// <summary>
-    /// 0 = Volume Flyout, 1 = Compact Popup near tray, 2 = Silent (icon only)
+    /// 0 = Volume Flyout, 1 = Native Windows tray tooltip only
     /// </summary>
     [ObservableProperty]
     private int _trayScrollFeedbackMode = 1;

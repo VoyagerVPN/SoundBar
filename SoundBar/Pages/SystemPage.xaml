@@ -125,7 +125,6 @@
                 </ui:CardControl.Header>
                 <ComboBox SelectedIndex="{Binding TrayScrollFeedbackMode, Mode=TwoWay}" Style="{StaticResource DefaultComboBoxStyle}">
                     <ComboBoxItem Content="{DynamicResource TrayScrollFeedbackFlyout}" />
-                    <ComboBoxItem Content="{DynamicResource TrayScrollFeedbackPopup}" />
                     <ComboBoxItem Content="{DynamicResource TrayScrollFeedbackSilent}" />
                 </ComboBox>
             </ui:CardControl>

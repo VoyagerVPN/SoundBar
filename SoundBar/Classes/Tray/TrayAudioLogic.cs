@@ -5,8 +5,6 @@ namespace FluentFlyout.Classes.Tray;
 
 internal readonly record struct TrayVolumeStepResult(float NewVolume, int NewPercent, bool ShouldUnmute);
 
-internal readonly record struct TrayPopupPlacement(double Left, double Top);
-
 internal static class TrayAudioLogic
 {
     public const int MinStepPercent = 1;
@@ -68,47 +66,5 @@ internal static class TrayAudioLogic
             && x <= right + padding
             && y >= top - padding
             && y <= bottom + padding;
-    }
-
-    public static TrayPopupPlacement ComputePopupAnchor(
-        double iconLeft,
-        double iconTop,
-        double iconWidth,
-        double iconHeight,
-        double popupWidth,
-        double popupHeight,
-        double workAreaLeft,
-        double workAreaTop,
-        double workAreaRight,
-        double workAreaBottom,
-        double gap = 10)
-    {
-        double iconCenterX = iconLeft + iconWidth / 2.0;
-        double left = iconCenterX - popupWidth / 2.0;
-
-        // Clamp horizontally inside work area with 8px screen margin
-        double minLeft = workAreaLeft + 8;
-        double maxLeft = Math.Max(minLeft, workAreaRight - popupWidth - 8);
-        left = Math.Clamp(left, minLeft, maxLeft);
-
-        // Place above taskbar by default; if taskbar is at top, place below icon
-        double top;
-        if (iconTop >= workAreaBottom - 4)
-        {
-            top = workAreaBottom - popupHeight - gap;
-        }
-        else if (iconTop + iconHeight <= workAreaTop + 4)
-        {
-            top = workAreaTop + gap;
-        }
-        else
-        {
-            top = iconTop - popupHeight - gap;
-            if (top < workAreaTop + 8)
-                top = iconTop + iconHeight + gap;
-        }
-
-        top = Math.Clamp(top, workAreaTop + 8, Math.Max(workAreaTop + 8, workAreaBottom - popupHeight - 8));
-        return new TrayPopupPlacement(left, top);
     }
 }

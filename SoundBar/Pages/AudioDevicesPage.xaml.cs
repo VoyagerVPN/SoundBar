@@ -117,6 +117,39 @@ public partial class AudioDevicesPage : Page
             return;
         }
 
+        bool isPlayback = _activeKind == AudioDeviceKind.Playback;
+        var headerGrid = new Grid { Margin = new Thickness(13, 0, 13, 4) };
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        if (isPlayback)
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(148) });
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(178) });
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(84) });
+
+        int colIdx = 1;
+        if (isPlayback)
+        {
+            var iconColHeader = new TextBlock
+            {
+                Text = TryFindResource("AudioSwitch_ColumnIcon")?.ToString() ?? "Icon",
+                FontSize = 11,
+                Opacity = 0.55,
+                Margin = new Thickness(2, 0, 8, 0),
+            };
+            Grid.SetColumn(iconColHeader, colIdx++);
+            headerGrid.Children.Add(iconColHeader);
+        }
+
+        var nameColHeader = new TextBlock
+        {
+            Text = TryFindResource("AudioSwitch_ColumnName")?.ToString() ?? "Display name",
+            FontSize = 11,
+            Opacity = 0.55,
+            Margin = new Thickness(2, 0, 8, 0),
+        };
+        Grid.SetColumn(nameColHeader, colIdx);
+        headerGrid.Children.Add(nameColHeader);
+        panel.Children.Add(headerGrid);
+
         foreach (var device in devices)
         {
             var card = new Card
@@ -129,9 +162,9 @@ public partial class AudioDevicesPage : Page
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(165) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = isPlayback ? new GridLength(148) : new GridLength(0) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(178) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(84) });
 
             var checkBox = new CheckBox
             {
@@ -195,18 +228,19 @@ public partial class AudioDevicesPage : Page
             {
                 var iconCombo = new ComboBox
                 {
-                    Width = 122,
+                    Width = 140,
                     VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Left,
                     Margin = new Thickness(0, 0, 8, 0),
                     ToolTip = TryFindResource("AudioSwitch_IconTypeTooltip")?.ToString() ?? "Device icon",
                 };
                 if (TryFindResource("DefaultComboBoxStyle") is Style comboStyle)
                     iconCombo.Style = comboStyle;
 
-                iconCombo.Items.Add(new ComboBoxItem { Content = TryFindResource("AudioSwitch_IconAuto")?.ToString() ?? "Auto", Tag = "Auto" });
-                iconCombo.Items.Add(new ComboBoxItem { Content = TryFindResource("AudioSwitch_IconSpeakers")?.ToString() ?? "Speakers", Tag = "Speakers" });
-                iconCombo.Items.Add(new ComboBoxItem { Content = TryFindResource("AudioSwitch_IconHeadphones")?.ToString() ?? "Headphones", Tag = "Headphones" });
-                iconCombo.Items.Add(new ComboBoxItem { Content = TryFindResource("AudioSwitch_IconMonitor")?.ToString() ?? "Monitor", Tag = "DigitalDisplay" });
+                iconCombo.Items.Add(BuildIconComboItem(SymbolRegular.Sparkle16, TryFindResource("AudioSwitch_IconAuto")?.ToString() ?? "Auto"));
+                iconCombo.Items.Add(BuildIconComboItem(SymbolRegular.Speaker216, TryFindResource("AudioSwitch_IconSpeakers")?.ToString() ?? "Speakers"));
+                iconCombo.Items.Add(BuildIconComboItem(SymbolRegular.Headphones16, TryFindResource("AudioSwitch_IconHeadphones")?.ToString() ?? "Headphones"));
+                iconCombo.Items.Add(BuildIconComboItem(SymbolRegular.Desktop16, TryFindResource("AudioSwitch_IconMonitor")?.ToString() ?? "Monitor"));
 
                 var currentOverride = AudioSwitchService.GetDeviceIconOverride(device.Id);
                 iconCombo.SelectedIndex = currentOverride switch
@@ -379,5 +413,23 @@ public partial class AudioDevicesPage : Page
                     ?? "Hotkey is already in use by another app";
             }
         }
+    }
+
+    private static ComboBoxItem BuildIconComboItem(SymbolRegular symbol, string label)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(new SymbolIcon
+        {
+            Symbol = symbol,
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 7, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        row.Children.Add(new TextBlock
+        {
+            Text = label,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        return new ComboBoxItem { Content = row };
     }
 }

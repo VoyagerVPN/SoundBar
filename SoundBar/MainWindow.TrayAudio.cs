@@ -6,7 +6,6 @@ using FluentFlyout.Classes.AudioSwitcher;
 using FluentFlyout.Classes.Settings;
 using FluentFlyout.Classes.Tray;
 using FluentFlyoutWPF.Classes;
-using FluentFlyoutWPF.Windows;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
@@ -17,7 +16,6 @@ public partial class MainWindow
 {
     private readonly TrayAudioIconRenderer _trayIconRenderer = new();
     private TrayWheelHook? _trayWheelHook;
-    private TrayVolumePopupWindow? _trayVolumePopup;
 
     private void InitializeTrayAudio()
     {
@@ -45,16 +43,6 @@ public partial class MainWindow
             _trayWheelHook.WheelScrolled -= OnTrayIconWheelScrolled;
             _trayWheelHook.Dispose();
             _trayWheelHook = null;
-        }
-
-        try
-        {
-            _trayVolumePopup?.Close();
-            _trayVolumePopup = null;
-        }
-        catch (Exception ex)
-        {
-            Logger.Debug(ex, "Failed to close TrayVolumePopupWindow during cleanup");
         }
     }
 
@@ -95,10 +83,7 @@ public partial class MainWindow
         nIcon.Icon = _trayIconRenderer.Render(endpointType, percent, isMuted, isDarkTaskbar);
 
         string mutedLabel = TryFindResource("TrayIcon_MutedLabel")?.ToString() ?? "Muted";
-        // Suppress native Windows tray tooltip while our compact volume popup is visible so they never overlap
-        nIcon.TooltipText = _trayVolumePopup?.IsPopupOpen == true
-            ? string.Empty
-            : TrayAudioLogic.FormatTooltip(displayName, percent, isMuted, mutedLabel);
+        nIcon.TooltipText = TrayAudioLogic.FormatTooltip(displayName, percent, isMuted, mutedLabel);
     }
 
     private (string DisplayName, AudioEndpointType EndpointType) ResolveCurrentPlaybackInfo(
@@ -140,7 +125,11 @@ public partial class MainWindow
 
         vm.MasterVolume = next.NewVolume;
         RefreshTrayAudioIndicator();
-        ShowTrayVolumeFeedback(next.NewPercent, vm.IsMasterMuted, iconScreenRectPx);
+
+        if (SettingsManager.Current.TrayScrollFeedbackMode == 0)
+        {
+            volumeMixerWindow?.ShowFlyout(startExpanded: false);
+        }
     }
 
     private void nIcon_MiddleClick(Wpf.Ui.Tray.Controls.NotifyIcon sender, RoutedEventArgs e)
@@ -152,40 +141,9 @@ public partial class MainWindow
         vm.IsMasterMuted = !vm.IsMasterMuted;
         RefreshTrayAudioIndicator();
 
-        Rect? iconRect = _trayWheelHook != null && _trayWheelHook.TryGetIconScreenRect(out var rect)
-            ? rect
-            : null;
-        int percent = (int)Math.Round(Math.Clamp(vm.MasterVolume, 0f, 1f) * 100f);
-        ShowTrayVolumeFeedback(percent, vm.IsMasterMuted, iconRect);
-    }
-
-    private void ShowTrayVolumeFeedback(int volumePercent, bool isMuted, Rect? iconScreenRectPx)
-    {
-        var vm = volumeMixerWindow?.ViewModel;
-        if (vm == null)
-            return;
-
-        switch (SettingsManager.Current.TrayScrollFeedbackMode)
+        if (SettingsManager.Current.TrayScrollFeedbackMode == 0)
         {
-            case 0: // Full Volume Flyout
-                volumeMixerWindow?.ShowFlyout(startExpanded: false);
-                break;
-            case 1: // Compact popup near tray icon
-                if (_trayVolumePopup == null)
-                {
-                    _trayVolumePopup = new TrayVolumePopupWindow();
-                    _trayVolumePopup.PopupVisibilityChanged += _ => Dispatcher.InvokeAsync(RefreshTrayAudioIndicator);
-                }
-                var (popupLabel, popupEndpoint) = ResolveCurrentPlaybackInfo(vm.DeviceName, vm.EndpointType);
-                _trayVolumePopup.ShowVolume(
-                    popupEndpoint,
-                    popupLabel,
-                    volumePercent,
-                    isMuted,
-                    iconScreenRectPx);
-                break;
-            default: // Silent (icon + tooltip only)
-                break;
+            volumeMixerWindow?.ShowFlyout(startExpanded: false);
         }
     }
 
