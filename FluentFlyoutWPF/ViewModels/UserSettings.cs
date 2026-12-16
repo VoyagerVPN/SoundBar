@@ -1171,4 +1171,44 @@ public partial class UserSettings : ObservableObject
 
     [ObservableProperty]
     private bool _audioSwitchSyncCommunications = true;
+
+    // Pano Scrobbler integration (zero-config)
+    [ObservableProperty]
+    private bool _panoIntegrationEnabled = true;
+
+    [ObservableProperty]
+    private int _panoPositionInFlyout = 0;
+
+    [ObservableProperty]
+    private bool _panoShowInTaskbarWidget = true;
+
+    [ObservableProperty]
+    private int _panoPositionInTaskbarWidget = 0;
+
+    [ObservableProperty]
+    private string _panoExecutablePath = string.Empty;
+
+    partial void OnPanoIntegrationEnabledChanged(bool oldValue, bool newValue)
+    {
+        if (oldValue == newValue || _initializing) return;
+        (Application.Current?.MainWindow as MainWindow)?.OnPanoSettingsChanged();
+    }
+
+    partial void OnPanoShowInTaskbarWidgetChanged(bool oldValue, bool newValue)
+    {
+        if (oldValue == newValue || _initializing) return;
+        (Application.Current?.MainWindow as MainWindow)?.OnPanoSettingsChanged();
+    }
+
+    partial void OnPanoPositionInTaskbarWidgetChanged(int oldValue, int newValue)
+    {
+        if (oldValue == newValue || _initializing) return;
+        (Application.Current?.MainWindow as MainWindow)?.OnPanoSettingsChanged();
+    }
+
+    partial void OnPanoExecutablePathChanged(string oldValue, string newValue)
+    {
+        if (oldValue == newValue || _initializing) return;
+        (Application.Current?.MainWindow as MainWindow)?.OnPanoExecutablePathChanged();
+    }
 }

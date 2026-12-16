@@ -878,4 +878,31 @@ public partial class TaskbarWidgetControl : UserControl
     {
         SettingsWindow.ShowInstance();
     }
+
+    internal void UpdatePanoStatus(FluentFlyout.Classes.Pano.PanoStatusSnapshot snapshot, string tooltip)
+    {
+        var settings = SettingsManager.Current;
+        bool show = settings.PanoIntegrationEnabled && settings.PanoShowInTaskbarWidget;
+        bool onRight = settings.PanoPositionInTaskbarWidget == 1;
+
+        PanoWidgetButtonLeft.Visibility = show && !onRight ? Visibility.Visible : Visibility.Collapsed;
+        PanoWidgetButtonRight.Visibility = show && onRight ? Visibility.Visible : Visibility.Collapsed;
+
+        PanoWidgetButtonLeft.ToolTip = tooltip;
+        PanoWidgetButtonRight.ToolTip = tooltip;
+
+        Visibility errVis = snapshot.IsError ? Visibility.Visible : Visibility.Collapsed;
+        Visibility okVis = snapshot.IsSubmitted ? Visibility.Visible : Visibility.Collapsed;
+
+        PanoWidgetErrorDotLeft.Visibility = errVis;
+        PanoWidgetErrorDotRight.Visibility = errVis;
+        PanoWidgetSuccessCheckLeft.Visibility = okVis;
+        PanoWidgetSuccessCheckRight.Visibility = okVis;
+    }
+
+    private async void PanoWidgetButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mainWindow == null) return;
+        await _mainWindow.OpenOrFocusPanoAsync();
+    }
 }

@@ -35,6 +35,9 @@ public partial class HomePage : Page
     private void TaskbarWidget_Click(object sender, RoutedEventArgs e) =>
         SettingsWindow.NavigateToPage(typeof(TaskbarWidgetPage));
 
+    private void Pano_Click(object sender, RoutedEventArgs e) =>
+        SettingsWindow.NavigateToPage(typeof(PanoPage));
+
     private void System_Click(object sender, RoutedEventArgs e) =>
         SettingsWindow.NavigateToPage(typeof(SystemPage));
 

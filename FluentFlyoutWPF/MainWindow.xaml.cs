@@ -795,6 +795,7 @@ public partial class MainWindow : MicaWindow
             taskbarWindow?.UpdateUi(tbSongInfo.Title, tbSongInfo.Artist, tbThumbnail, tbPlayback?.PlaybackStatus, tbPlayback?.Controls, mediaPlayerIcon);
         }
 
+        SyncPanoTrackContext(focusedSession);
         UpdateTaskbarPlaybackProgress(focusedSession);
 
         if (IsVisible)
@@ -848,6 +849,7 @@ public partial class MainWindow : MicaWindow
         BitmapHelper.GetDominantColors(1);
 
         taskbarWindow?.UpdateUi(songInfo.Title, songInfo.Artist, thumbnail, playbackInfo.PlaybackStatus, playbackInfo.Controls, mediaPlayerIcon);
+        SyncPanoTrackContext(currentActiveSession);
         UpdateTaskbarPlaybackProgress(currentActiveSession);
 
         pauseOtherMediaSessionsIfNeeded(mediaSession);
@@ -1535,6 +1537,7 @@ public partial class MainWindow : MicaWindow
 
             DisposeHeadsetControls();
             DisposeAudioSwitcher();
+            DisposePanoIntegration();
 
             // dispose managed resources
             _positionTimer?.Change(Timeout.Infinite, Timeout.Infinite);
@@ -1961,6 +1964,7 @@ public partial class MainWindow : MicaWindow
         volumeMixerWindow = new VolumeMixerWindow();
         taskbarWindow = new TaskbarWindow();
         InitializeAudioSwitcher();
+        InitializePanoIntegration();
         UpdateTaskbar();
     }
 

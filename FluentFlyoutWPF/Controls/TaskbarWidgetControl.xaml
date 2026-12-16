@@ -76,9 +76,23 @@
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
+                            <ui:Button Name="PanoWidgetButtonLeft" Appearance="Transparent" Height="32" Width="32" Padding="0" BorderThickness="0" Margin="0,0,0,-1" Visibility="Collapsed" Click="PanoWidgetButton_Click">
+                                <Grid Width="16" Height="16">
+                                    <ui:SymbolIcon Symbol="MusicNote220" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <Ellipse x:Name="PanoWidgetErrorDotLeft" Width="5" Height="5" Fill="{DynamicResource SystemFillColorCriticalBrush}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-1,-1" Visibility="Collapsed"/>
+                                    <ui:SymbolIcon x:Name="PanoWidgetSuccessCheckLeft" Symbol="Checkmark12" Filled="True" Foreground="{DynamicResource SystemFillColorSuccessBrush}" FontSize="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-3,-3" Visibility="Collapsed"/>
+                                </Grid>
+                            </ui:Button>
                             <ui:Button Name="PreviousButton" Appearance="Transparent" Icon="{ui:SymbolIcon Previous20, Filled=True}" Height="32" Width="32" Padding="0" BorderThickness="0" Margin="0,0,0,-1" Click="Previous_Click"/>
                             <ui:Button Name="PlayPauseButton" Appearance="Transparent" Icon="{ui:SymbolIcon Pause16, Filled=True}" Height="32" Width="32" Padding="0" BorderThickness="0" Margin="0,0,0,-1" Click="PlayPause_Click"/>
                             <ui:Button Name="NextButton" Appearance="Transparent" Icon="{ui:SymbolIcon Next20, Filled=True}" Height="32" Width="32" Padding="0" BorderThickness="0" Margin="0,0,0,-1" Click="Next_Click"/>
+                            <ui:Button Name="PanoWidgetButtonRight" Appearance="Transparent" Height="32" Width="32" Padding="0" BorderThickness="0" Margin="0,0,0,-1" Visibility="Collapsed" Click="PanoWidgetButton_Click">
+                                <Grid Width="16" Height="16">
+                                    <ui:SymbolIcon Symbol="MusicNote220" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <Ellipse x:Name="PanoWidgetErrorDotRight" Width="5" Height="5" Fill="{DynamicResource SystemFillColorCriticalBrush}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-1,-1" Visibility="Collapsed"/>
+                                    <ui:SymbolIcon x:Name="PanoWidgetSuccessCheckRight" Symbol="Checkmark12" Filled="True" Foreground="{DynamicResource SystemFillColorSuccessBrush}" FontSize="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-3,-3" Visibility="Collapsed"/>
+                                </Grid>
+                            </ui:Button>
                         </StackPanel>
 
                     </StackPanel>
