@@ -3,6 +3,7 @@
 
 using FluentFlyoutWPF.Classes;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -13,15 +14,20 @@ internal readonly record struct TrayIconRenderKey(
     AudioEndpointType EndpointType,
     int VolumeBucket,
     bool IsMuted,
-    bool IsDarkTaskbar);
+    bool IsDarkTaskbar,
+    int PixelSize);
 
 /// <summary>
-/// Renders a native Windows 11 tray icon using Segoe Fluent Icons glyphs
-/// (Volume0..Volume3 / Mute for speakers, Headphone for headphones, TVMonitor for display audio).
+/// Renders a pixel-exact Windows 11 tray icon at the native SM_CXSMICON size using Segoe Fluent Icons,
+/// achieving 1:1 visual parity with the built-in Windows 11 volume icon without downscale aliasing.
 /// </summary>
 internal sealed class TrayAudioIconRenderer
 {
-    private const int IconSize = 64;
+    private const int SM_CXSMICON = 49;
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int nIndex);
+
     private static readonly Typeface FluentTypeface = new(
         new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
         FontStyles.Normal,
@@ -30,6 +36,12 @@ internal sealed class TrayAudioIconRenderer
 
     private TrayIconRenderKey? _lastKey;
     private BitmapSource? _lastBitmap;
+
+    private static int GetNativeTrayIconSize()
+    {
+        int size = GetSystemMetrics(SM_CXSMICON);
+        return Math.Clamp(size > 0 ? size : 16, 16, 64);
+    }
 
     public BitmapSource Render(AudioEndpointType endpointType, int volumePercent, bool isMuted, bool isDarkTaskbar)
     {
@@ -42,7 +54,8 @@ internal sealed class TrayAudioIconRenderer
             _ => 3
         };
 
-        var key = new TrayIconRenderKey(endpointType, bucket, isMuted, isDarkTaskbar);
+        int iconSize = GetNativeTrayIconSize();
+        var key = new TrayIconRenderKey(endpointType, bucket, isMuted, isDarkTaskbar, iconSize);
         if (_lastKey == key && _lastBitmap != null)
             return _lastBitmap;
 
@@ -60,36 +73,43 @@ internal sealed class TrayAudioIconRenderer
         fgBrush.Freeze();
 
         var dv = new DrawingVisual();
+        TextOptions.SetTextRenderingMode(dv, TextRenderingMode.Grayscale);
+        TextOptions.SetTextFormattingMode(dv, TextFormattingMode.Ideal);
+        TextOptions.SetTextHintingMode(dv, TextHintingMode.Fixed);
+
         using (var dc = dv.RenderOpen())
         {
+            // Native Windows 11 taskbar renders Segoe Fluent Icons at 100% of SM_CXSMICON height
+            double emSize = iconSize;
             var text = new FormattedText(
                 glyph,
                 CultureInfo.InvariantCulture,
                 FlowDirection.LeftToRight,
                 FluentTypeface,
-                56.0,
+                emSize,
                 fgBrush,
                 1.0);
 
-            double x = (IconSize - text.Width) / 2.0;
-            double y = (IconSize - text.Height) / 2.0;
+            double x = (iconSize - text.Width) / 2.0;
+            double y = (iconSize - text.Height) / 2.0;
             dc.DrawText(text, new Point(x, y));
 
             if (showOverlayMuteCross)
             {
-                var redPen = new Pen(new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)), 5.5)
+                double s = iconSize / 16.0;
+                var redPen = new Pen(new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)), Math.Max(1.4, 1.5 * s))
                 {
                     StartLineCap = PenLineCap.Round,
                     EndLineCap = PenLineCap.Round,
                 };
                 redPen.Freeze();
 
-                dc.DrawLine(redPen, new Point(42.0, 42.0), new Point(58.0, 58.0));
-                dc.DrawLine(redPen, new Point(58.0, 42.0), new Point(42.0, 58.0));
+                dc.DrawLine(redPen, new Point(10.5 * s, 10.5 * s), new Point(14.8 * s, 14.8 * s));
+                dc.DrawLine(redPen, new Point(14.8 * s, 10.5 * s), new Point(10.5 * s, 14.8 * s));
             }
         }
 
-        var rtb = new RenderTargetBitmap(IconSize, IconSize, 96, 96, PixelFormats.Pbgra32);
+        var rtb = new RenderTargetBitmap(iconSize, iconSize, 96, 96, PixelFormats.Pbgra32);
         rtb.Render(dv);
         rtb.Freeze();
 
