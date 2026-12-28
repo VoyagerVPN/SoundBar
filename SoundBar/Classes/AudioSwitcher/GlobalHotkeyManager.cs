@@ -13,10 +13,17 @@ internal sealed class GlobalHotkeyManager : IDisposable
     public const int WmHotKey = 0x0312;
     public const int PlaybackHotkeyId = 0x534201;
     public const int RecordingHotkeyId = 0x534202;
+    public const int VolumeFlyoutHotkeyId = 0x534203;
+
+    private const uint ModAlt = 0x0001;
+    private const uint ModControl = 0x0002;
+    private const uint ModNoRepeat = 0x4000;
+    private const uint VkV = 0x56;
 
     private IntPtr _hwnd;
     private bool _playbackRegistered;
     private bool _recordingRegistered;
+    private bool _volumeFlyoutRegistered;
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
@@ -31,14 +38,14 @@ internal sealed class GlobalHotkeyManager : IDisposable
 
     public (bool PlaybackOk, bool RecordingOk) Apply(GlobalHotkeyConfig playback, GlobalHotkeyConfig recording)
     {
-        UnregisterAll();
+        UnregisterAudioSwitchHotkeys();
         if (_hwnd == IntPtr.Zero)
             return (false, false);
 
         bool playbackOk = true;
         if (playback.Enabled && playback.VirtualKey > 0)
         {
-            _playbackRegistered = RegisterHotKey(_hwnd, PlaybackHotkeyId, playback.GetNativeModifiers(), (uint)playback.VirtualKey);
+            _playbackRegistered = RegisterHotKey(_hwnd, PlaybackHotkeyId, playback.GetNativeModifiers() | ModNoRepeat, (uint)playback.VirtualKey);
             playbackOk = _playbackRegistered;
             if (!playbackOk)
                 Logger.Warn("Failed to register Playback switch hotkey: {Hotkey} (Win32 error {Error})", playback.ToDisplayString(), Marshal.GetLastWin32Error());
@@ -49,7 +56,7 @@ internal sealed class GlobalHotkeyManager : IDisposable
         bool recordingOk = true;
         if (recording.Enabled && recording.VirtualKey > 0)
         {
-            _recordingRegistered = RegisterHotKey(_hwnd, RecordingHotkeyId, recording.GetNativeModifiers(), (uint)recording.VirtualKey);
+            _recordingRegistered = RegisterHotKey(_hwnd, RecordingHotkeyId, recording.GetNativeModifiers() | ModNoRepeat, (uint)recording.VirtualKey);
             recordingOk = _recordingRegistered;
             if (!recordingOk)
                 Logger.Warn("Failed to register Recording switch hotkey: {Hotkey} (Win32 error {Error})", recording.ToDisplayString(), Marshal.GetLastWin32Error());
@@ -60,7 +67,30 @@ internal sealed class GlobalHotkeyManager : IDisposable
         return (playbackOk, recordingOk);
     }
 
-    public void UnregisterAll()
+    public bool ApplyVolumeFlyoutHotkey(bool enabled)
+    {
+        if (_hwnd == IntPtr.Zero)
+            return false;
+
+        if (_volumeFlyoutRegistered)
+        {
+            UnregisterHotKey(_hwnd, VolumeFlyoutHotkeyId);
+            _volumeFlyoutRegistered = false;
+        }
+
+        if (!enabled)
+            return true;
+
+        _volumeFlyoutRegistered = RegisterHotKey(_hwnd, VolumeFlyoutHotkeyId, ModControl | ModAlt | ModNoRepeat, VkV);
+        if (!_volumeFlyoutRegistered)
+            Logger.Warn("Failed to register Volume flyout hotkey: Ctrl + Alt + V (Win32 error {Error})", Marshal.GetLastWin32Error());
+        else
+            Logger.Info("Registered Volume flyout hotkey: Ctrl + Alt + V");
+
+        return _volumeFlyoutRegistered;
+    }
+
+    private void UnregisterAudioSwitchHotkeys()
     {
         if (_hwnd == IntPtr.Zero)
             return;
@@ -75,6 +105,20 @@ internal sealed class GlobalHotkeyManager : IDisposable
         {
             UnregisterHotKey(_hwnd, RecordingHotkeyId);
             _recordingRegistered = false;
+        }
+    }
+
+    public void UnregisterAll()
+    {
+        if (_hwnd == IntPtr.Zero)
+            return;
+
+        UnregisterAudioSwitchHotkeys();
+
+        if (_volumeFlyoutRegistered)
+        {
+            UnregisterHotKey(_hwnd, VolumeFlyoutHotkeyId);
+            _volumeFlyoutRegistered = false;
         }
     }
 

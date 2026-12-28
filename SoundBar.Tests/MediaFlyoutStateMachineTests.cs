@@ -279,4 +279,232 @@ public class MediaFlyoutStateMachineTests
         Assert.False(history.CanGoForward);
         Assert.Equal("AudioDevices", history.GoBack());
     }
+
+    [Fact]
+    public void PlayingSessionBeatsStalePausedSystemFocus_WhenNotPinned()
+    {
+        var fsm = new MediaFlyoutStateMachine(DefaultConfig);
+        var vivaldiPaused = MakeSession("vivaldi", "Vivaldi", MediaPlaybackState.Paused);
+        var yandexPlaying = MakeSession("yandex", "Яндекс Музыка", MediaPlaybackState.Playing);
+
+        var state = fsm.OnSessionsUpdated([vivaldiPaused, yandexPlaying], systemFocusedSessionId: "vivaldi");
+
+        Assert.Null(state.PinnedSessionId);
+        Assert.Equal("yandex", state.ActiveSessionId);
+    }
+
+    [Fact]
+    public void SystemFocusedPlayingSession_WinsOverOtherPlayingSession()
+    {
+        var fsm = new MediaFlyoutStateMachine(DefaultConfig);
+        var vivaldiPlaying = MakeSession("vivaldi", "Vivaldi", MediaPlaybackState.Playing);
+        var yandexPlaying = MakeSession("yandex", "Яндекс Музыка", MediaPlaybackState.Playing);
+
+        var first = fsm.OnSessionsUpdated([vivaldiPlaying, yandexPlaying], systemFocusedSessionId: "vivaldi");
+        Assert.Equal("vivaldi", first.ActiveSessionId);
+
+        var shifted = fsm.OnSessionsUpdated([vivaldiPlaying, yandexPlaying], systemFocusedSessionId: "yandex");
+        Assert.Equal("yandex", shifted.ActiveSessionId);
+    }
+
+    [Fact]
+    public void NewlyPlayingSession_AutoUnpinsEvenWhenSystemFocusLagsOnPausedSession()
+    {
+        var fsm = new MediaFlyoutStateMachine(DefaultConfig);
+        var vivaldiPaused = MakeSession("vivaldi", "Vivaldi", MediaPlaybackState.Paused);
+        var yandexPaused = MakeSession("yandex", "Яндекс Музыка", MediaPlaybackState.Paused);
+
+        fsm.OnSessionsUpdated([vivaldiPaused, yandexPaused], systemFocusedSessionId: "vivaldi");
+        fsm.OnUserSelectedSession("vivaldi");
+        Assert.Equal("vivaldi", fsm.Current.PinnedSessionId);
+
+        // Yandex starts playing while Windows SMTC focus still lags on paused Vivaldi
+        var yandexPlaying = yandexPaused with { PlaybackState = MediaPlaybackState.Playing };
+        var updated = fsm.OnSessionsUpdated([vivaldiPaused, yandexPlaying], systemFocusedSessionId: "vivaldi");
+
+        Assert.Null(updated.PinnedSessionId);
+        Assert.Equal("yandex", updated.ActiveSessionId);
+    }
+
+    [Fact]
+    public void FocusedSessionSwitchBetweenPausedSessions_UpdatesActiveSession()
+    {
+        var fsm = new MediaFlyoutStateMachine(DefaultConfig);
+        var vivaldiPaused = MakeSession("vivaldi", "Vivaldi", MediaPlaybackState.Paused);
+        var yandexPaused = MakeSession("yandex", "Яндекс Музыка", MediaPlaybackState.Paused);
+
+        var initial = fsm.OnSessionsUpdated([vivaldiPaused, yandexPaused], systemFocusedSessionId: "vivaldi");
+        Assert.Equal("vivaldi", initial.ActiveSessionId);
+
+        var focusChanged = fsm.OnSessionsUpdated([vivaldiPaused, yandexPaused], systemFocusedSessionId: "yandex");
+        Assert.Equal("yandex", focusChanged.ActiveSessionId);
+    }
+
+    [Fact]
+    public void TaskbarRenderSignature_DistinguishesDifferentSessionsWithSameMetadata()
+    {
+        var vivaldi = new TaskbarRenderSignature("vivaldi", "Song", "Artist", MediaPlaybackState.Paused, 0b1111, 12345, true);
+        var yandex = new TaskbarRenderSignature("yandex", "Song", "Artist", MediaPlaybackState.Paused, 0b1111, 12345, true);
+        var vivaldiPlaying = vivaldi with { PlaybackState = MediaPlaybackState.Playing };
+
+        Assert.NotEqual(vivaldi, yandex);
+        Assert.NotEqual(vivaldi, vivaldiPlaying);
+        Assert.Equal(vivaldi, new TaskbarRenderSignature("vivaldi", "Song", "Artist", MediaPlaybackState.Paused, 0b1111, 12345, true));
+    }
+
+    [Fact]
+    public void TrackCoverCache_PreservesCoverWhenThumbnailDropsTemporarilyOnPause()
+    {
+        DateTimeOffset now = new(2026, 12, 20, 23, 0, 0, TimeSpan.Zero);
+        var cache = new TrackCoverCache<object>(() => now, TimeSpan.FromMilliseconds(1200));
+        var cover = new object();
+        var nextCover = new object();
+
+        var initial = cache.Resolve("yandex", "Sinking Deep", "Waves Under Water", MediaPlaybackState.Playing, cover, 42);
+        Assert.Same(cover, initial.Cover);
+        Assert.Equal(42, initial.ThumbnailHash);
+        Assert.False(initial.IsGraceFallback);
+
+        // Player pauses and transiently drops thumbnail stream for the same track
+        var pausedWithNullThumb = cache.Resolve("yandex", "Sinking Deep", "Waves Under Water", MediaPlaybackState.Paused, null, 0);
+        Assert.Same(cover, pausedWithNullThumb.Cover);
+        Assert.Equal(42, pausedWithNullThumb.ThumbnailHash);
+        Assert.False(pausedWithNullThumb.IsGraceFallback);
+
+        // Player transiently emits empty metadata during pause transition
+        var transientEmpty = cache.Resolve("yandex", string.Empty, string.Empty, MediaPlaybackState.Paused, null, 0);
+        Assert.Same(cover, transientEmpty.Cover);
+        Assert.Equal(42, transientEmpty.ThumbnailHash);
+        Assert.False(transientEmpty.IsGraceFallback);
+
+        // New track starts before its artwork arrives: hold previous cover during grace window
+        var pendingNewTrack = cache.Resolve("yandex", "Another Track", "Another Artist", MediaPlaybackState.Playing, null, 0);
+        Assert.Same(cover, pendingNewTrack.Cover);
+        Assert.True(pendingNewTrack.IsGraceFallback);
+
+        // Still within grace window (500ms later) -> keeps cover without flashing placeholder
+        now = now.AddMilliseconds(500);
+        var stillPending = cache.Resolve("yandex", "Another Track", "Another Artist", MediaPlaybackState.Playing, null, 0);
+        Assert.Same(cover, stillPending.Cover);
+        Assert.True(stillPending.IsGraceFallback);
+
+        // If real artwork arrives in time -> replaces immediately and clears grace flag
+        var arrived = cache.Resolve("yandex", "Another Track", "Another Artist", MediaPlaybackState.Playing, nextCover, 84);
+        Assert.Same(nextCover, arrived.Cover);
+        Assert.Equal(84, arrived.ThumbnailHash);
+        Assert.False(arrived.IsGraceFallback);
+
+        // Track changes again to a coverless track: holds during grace, then clears once grace expires
+        var coverlessPending = cache.Resolve("yandex", "No Cover Track", "Indie", MediaPlaybackState.Playing, null, 0);
+        Assert.Same(nextCover, coverlessPending.Cover);
+        Assert.True(coverlessPending.IsGraceFallback);
+
+        now = now.AddMilliseconds(1250);
+        var expired = cache.Resolve("yandex", "No Cover Track", "Indie", MediaPlaybackState.Playing, null, 0);
+        Assert.Null(expired.Cover);
+        Assert.Equal(0, expired.ThumbnailHash);
+        Assert.False(expired.IsGraceFallback);
+    }
+
+    [Fact]
+    public void TrackCoverCache_ClearsOnStopCloseAndPrune()
+    {
+        var cache = new TrackCoverCache<object>();
+        var cover = new object();
+
+        cache.Resolve("yandex", "Sinking Deep", "Waves Under Water", MediaPlaybackState.Playing, cover, 99);
+        var stopped = cache.Resolve("yandex", "Sinking Deep", "Waves Under Water", MediaPlaybackState.Stopped, null, 0);
+        Assert.Null(stopped.Cover);
+        Assert.Equal(0, stopped.ThumbnailHash);
+
+        cache.Resolve("vivaldi", "Track A", "Artist A", MediaPlaybackState.Playing, cover, 77);
+        cache.Prune(["yandex"]);
+        var afterPrune = cache.Resolve("vivaldi", "Track A", "Artist A", MediaPlaybackState.Paused, null, 0);
+        Assert.Null(afterPrune.Cover);
+    }
+
+    [Fact]
+    public void VolumeFlyout_ShouldCloseOnlyAfterDeadlineWhenMouseIsNotHovering()
+    {
+        Assert.False(FluentFlyoutWPF.Windows.VolumeMixerWindow.ShouldCloseFlyout(
+            nowTick: 1000, hideDeadlineTick: 2000, mouseOverVolume: false, mouseOverMedia: false));
+        Assert.False(FluentFlyoutWPF.Windows.VolumeMixerWindow.ShouldCloseFlyout(
+            nowTick: 2500, hideDeadlineTick: 2000, mouseOverVolume: true, mouseOverMedia: false));
+        Assert.False(FluentFlyoutWPF.Windows.VolumeMixerWindow.ShouldCloseFlyout(
+            nowTick: 2500, hideDeadlineTick: 2000, mouseOverVolume: false, mouseOverMedia: true));
+        Assert.True(FluentFlyoutWPF.Windows.VolumeMixerWindow.ShouldCloseFlyout(
+            nowTick: 2000, hideDeadlineTick: 2000, mouseOverVolume: false, mouseOverMedia: false));
+        Assert.True(FluentFlyoutWPF.Windows.VolumeMixerWindow.ShouldCloseFlyout(
+            nowTick: 2500, hideDeadlineTick: 2000, mouseOverVolume: false, mouseOverMedia: false));
+    }
+
+    [Fact]
+    public void WindowSlideAnimator_EasingCurvesAndModeNormalization_WorkCorrectly()
+    {
+        Assert.Equal(FluentFlyoutWPF.Classes.FlyoutAnimationMode.None, FluentFlyoutWPF.Classes.WindowSlideAnimator.NormalizeMode(0));
+        Assert.Equal(FluentFlyoutWPF.Classes.FlyoutAnimationMode.EdgeSlide, FluentFlyoutWPF.Classes.WindowSlideAnimator.NormalizeMode(1));
+        Assert.Equal(FluentFlyoutWPF.Classes.FlyoutAnimationMode.ClassicFade, FluentFlyoutWPF.Classes.WindowSlideAnimator.NormalizeMode(2));
+        Assert.Equal(FluentFlyoutWPF.Classes.FlyoutAnimationMode.EdgeSlide, FluentFlyoutWPF.Classes.WindowSlideAnimator.NormalizeMode(99));
+
+        Assert.Equal(0.0, FluentFlyoutWPF.Classes.WindowSlideAnimator.EvaluateCubicEaseOut(0.0), 6);
+        Assert.Equal(0.875, FluentFlyoutWPF.Classes.WindowSlideAnimator.EvaluateCubicEaseOut(0.5), 6);
+        Assert.Equal(1.0, FluentFlyoutWPF.Classes.WindowSlideAnimator.EvaluateCubicEaseOut(1.0), 6);
+
+        Assert.Equal(0.0, FluentFlyoutWPF.Classes.WindowSlideAnimator.EvaluateCubicEaseIn(0.0), 6);
+        Assert.Equal(0.125, FluentFlyoutWPF.Classes.WindowSlideAnimator.EvaluateCubicEaseIn(0.5), 6);
+        Assert.Equal(1.0, FluentFlyoutWPF.Classes.WindowSlideAnimator.EvaluateCubicEaseIn(1.0), 6);
+    }
+
+    [Fact]
+    public void WindowSlideAnimator_ComputeOffscreenAndMonitorClip_PreventsCrossMonitorBleed()
+    {
+        var workArea = new System.Windows.Rect(0, 0, 2560, 1400);
+
+        // Top-Left (3): slides out past left edge with clean bezel margin (-334 - 8 = -342)
+        var (offLeft, offTop) = FluentFlyoutWPF.Classes.WindowSlideAnimator.ComputeOffscreenPosition(
+            workArea, restLeftPx: 16, restTopPx: 16, widthPx: 334, heightPx: 200, position: 3);
+        Assert.Equal(-342, offLeft);
+        Assert.Equal(16, offTop);
+
+        // Halfway across left bezel (x = -120): left 120px clipped so nothing bleeds onto left display
+        var halfClip = FluentFlyoutWPF.Classes.WindowSlideAnimator.ComputeMonitorClip(
+            workArea, windowLeftPx: -120, windowTopPx: 16, widthPx: 334, heightPx: 200);
+        Assert.True(halfClip.NeedsClip);
+        Assert.Equal(120, halfClip.Left);
+        Assert.Equal(334, halfClip.Right);
+
+        // At resting position (x = 16): no clipping, native DWM rounded corners untouched
+        var restClip = FluentFlyoutWPF.Classes.WindowSlideAnimator.ComputeMonitorClip(
+            workArea, windowLeftPx: 16, windowTopPx: 16, widthPx: 334, heightPx: 200);
+        Assert.False(restClip.NeedsClip);
+
+        // Top-Right (5): slides out past right edge with clean bezel margin (2560 + 8 = 2568)
+        var (rightOffLeft, rightOffTop) = FluentFlyoutWPF.Classes.WindowSlideAnimator.ComputeOffscreenPosition(
+            workArea, restLeftPx: 2210, restTopPx: 16, widthPx: 334, heightPx: 200, position: 5);
+        Assert.Equal(2568, rightOffLeft);
+        Assert.Equal(16, rightOffTop);
+
+        // Multi-monitor clip detection: DISPLAY2 starts at Y=815, so Top-Left (Y=16..216) needs NO clip,
+        // while Bottom-Left (Y=1150..1350) DOES intersect DISPLAY2 and needs clipping.
+        var monitors = new[]
+        {
+            new FluentFlyoutWPF.Classes.Utils.MonitorUtil.MonitorInfo
+            {
+                deviceId = "DISPLAY3",
+                monitorArea = new System.Windows.Rect(0, 0, 2560, 1440),
+                workArea = workArea
+            },
+            new FluentFlyoutWPF.Classes.Utils.MonitorUtil.MonitorInfo
+            {
+                deviceId = "DISPLAY2",
+                monitorArea = new System.Windows.Rect(-1920, 815, 1920, 1200),
+                workArea = new System.Windows.Rect(-1920, 815, 1920, 1160)
+            }
+        };
+
+        Assert.False(FluentFlyoutWPF.Classes.WindowSlideAnimator.IntersectsAnotherMonitor(
+            monitors, "DISPLAY3", new System.Windows.Rect(-334, 16, 350, 200)));
+        Assert.True(FluentFlyoutWPF.Classes.WindowSlideAnimator.IntersectsAnotherMonitor(
+            monitors, "DISPLAY3", new System.Windows.Rect(-334, 1150, 350, 200)));
+    }
 }

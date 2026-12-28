@@ -4,16 +4,17 @@
 using FluentFlyout.Classes;
 using FluentFlyout.Classes.AudioSwitcher;
 using FluentFlyout.Classes.Settings;
+using FluentFlyout.Classes.Tray;
 using FluentFlyoutWPF.Classes;
 using FluentFlyoutWPF.Classes.Utils;
-using MicaWPF.Controls;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Wpf.Ui.Controls;
 
 namespace FluentFlyoutWPF.Windows;
 
-public partial class DeviceSwitchWindow : MicaWindow
+public partial class DeviceSwitchWindow : Window
 {
     private const double StackGap = 8;
     private CancellationTokenSource? _hideCts;
@@ -22,11 +23,10 @@ public partial class DeviceSwitchWindow : MicaWindow
     public DeviceSwitchWindow()
     {
         WindowHelper.SetNoActivate(this);
+        WindowBlurHelper.ConfigureBorderlessFlyoutChrome(this);
         InitializeComponent();
         WindowHelper.SetTopmost(this);
-        CustomWindowChrome.CaptionHeight = 0;
-        CustomWindowChrome.UseAeroCaptionButtons = false;
-        CustomWindowChrome.GlassFrameThickness = new Thickness(0);
+        Loaded += (_, _) => WindowBlurHelper.ApplyUnifiedFlyoutStyle(this, SettingsManager.Current.MediaFlyoutAcrylicWindowEnabled);
     }
 
     public async void ShowDevice(AudioDeviceEntry device)
@@ -43,41 +43,69 @@ public partial class DeviceSwitchWindow : MicaWindow
 
         HeaderText.Text = Application.Current.TryFindResource(headerKey)?.ToString() ?? defaultHeader;
         DeviceNameText.Text = device.DisplayName;
-        DeviceIcon.Symbol = device.Kind == AudioDeviceKind.Recording
-            ? SymbolRegular.Mic24
-            : device.EndpointType switch
-            {
-                AudioEndpointType.Headphones => SymbolRegular.Headphones24,
-                AudioEndpointType.DigitalDisplay => SymbolRegular.Desktop24,
-                _ => SymbolRegular.Speaker224
-            };
-
-        WindowBlurHelper.ApplyUnifiedFlyoutStyle(this, SettingsManager.Current.MediaFlyoutAcrylicWindowEnabled);
-
-        PositionWindow();
+        if (device.Kind == AudioDeviceKind.Recording)
+        {
+            PlaybackDeviceIconImage.Visibility = Visibility.Collapsed;
+            DeviceIcon.Symbol = SymbolRegular.Mic24;
+            DeviceIcon.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            var iconColor = (TryFindResource("TextFillColorPrimaryBrush") as SolidColorBrush)?.Color
+                ?? (Foreground as SolidColorBrush)?.Color
+                ?? Colors.White;
+            PlaybackDeviceIconImage.Source = AudioVolumeIconRenderer.CreateDrawingImage(
+                device.EndpointType,
+                volumePercent: 100,
+                isMuted: false,
+                activeColor: iconColor);
+            PlaybackDeviceIconImage.Visibility = Visibility.Visible;
+            DeviceIcon.Visibility = Visibility.Collapsed;
+        }
 
         _hideCts?.Cancel();
         _hideCts?.Dispose();
         _hideCts = new CancellationTokenSource();
         CancellationToken token = _hideCts.Token;
 
+        var (monitor, leftDip, topDip, widthDip) = ComputePlacement();
+        Width = widthDip;
+
         if (!_isShowing)
         {
             _isShowing = true;
-            Opacity = 0;
-            Visibility = Visibility.Visible;
-            WindowHelper.SetTopmost(this);
+            var mode = WindowSlideAnimator.NormalizeMode(SettingsManager.Current.FlyoutAnimationMode);
+            if (IsLoaded)
+                WindowSlideAnimator.PrepareHiddenForOpen(this, mode);
 
-            var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            };
-            BeginAnimation(OpacityProperty, fadeIn);
+            if (!IsLoaded)
+                Show();
+            else
+                Visibility = Visibility.Visible;
+
+            WindowBlurHelper.ApplyUnifiedFlyoutStyle(this, SettingsManager.Current.MediaFlyoutAcrylicWindowEnabled);
+
+            double dpiX = monitor.dpiX > 0 ? monitor.dpiX : 96.0;
+            double dpiY = monitor.dpiY > 0 ? monitor.dpiY : 96.0;
+            int rawDuration = MainWindow.getDuration();
+            int openMs = rawDuration == 0 ? 0 : Math.Clamp(rawDuration, 160, 260);
+
+            WindowSlideAnimator.AnimateOpen(
+                this,
+                mode,
+                monitor,
+                leftDip * dpiX / 96.0,
+                topDip * dpiY / 96.0,
+                widthDip * dpiX / 96.0,
+                Height * dpiY / 96.0,
+                SettingsManager.Current.AudioSwitchFlyoutPosition,
+                openMs);
         }
         else
         {
-            BeginAnimation(OpacityProperty, null);
-            Opacity = 1;
+            Left = leftDip;
+            Top = topDip;
+            WindowSlideAnimator.SyncBackdrop(this);
             WindowHelper.SetTopmost(this);
         }
 
@@ -94,19 +122,24 @@ public partial class DeviceSwitchWindow : MicaWindow
         if (token.IsCancellationRequested)
             return;
 
-        var fadeOut = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(160))
-        {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
-        };
-        fadeOut.Completed += (_, _) =>
-        {
-            if (!token.IsCancellationRequested)
+        int closeRaw = MainWindow.getDuration();
+        int closeMs = closeRaw == 0 ? 0 : Math.Clamp(closeRaw, 160, 240);
+        var closeMode = WindowSlideAnimator.NormalizeMode(SettingsManager.Current.FlyoutAnimationMode);
+
+        WindowSlideAnimator.AnimateClose(
+            this,
+            closeMode,
+            monitor,
+            SettingsManager.Current.AudioSwitchFlyoutPosition,
+            closeMs,
+            onCompleted: () =>
             {
-                Visibility = Visibility.Collapsed;
-                _isShowing = false;
-            }
-        };
-        BeginAnimation(OpacityProperty, fadeOut);
+                if (!token.IsCancellationRequested)
+                {
+                    Visibility = Visibility.Collapsed;
+                    _isShowing = false;
+                }
+            });
     }
 
     internal static (double Left, double Top) ComputePosition(Rect workArea, double width, double height, int position)
@@ -190,15 +223,17 @@ public partial class DeviceSwitchWindow : MicaWindow
         });
     }
 
-    private void PositionWindow()
+    private (MonitorUtil.MonitorInfo Monitor, double LeftDip, double TopDip, double WidthDip) ComputePlacement()
     {
-        var monitor = MonitorUtil.GetSelectedMonitor();
+        int monitorIndex = SettingsManager.Current.FlyoutSelectedMonitor;
+        var monitor = MonitorUtil.GetSelectedMonitor(monitorIndex);
+        Rect workAreaDips = MonitorUtil.GetMonitorWorkAreaDips(monitorIndex);
         List<Rect> visibleFlyouts = [];
 
         if (Application.Current.MainWindow is MainWindow mainWindow)
         {
-            if (mainWindow.IsVisible && mainWindow.Opacity > 0.05 && mainWindow.ActualWidth > 0 && mainWindow.ActualHeight > 0)
-                visibleFlyouts.Add(new Rect(mainWindow.Left, mainWindow.Top, mainWindow.Width, mainWindow.Height));
+            if (mainWindow.GetVisibleMediaFlyoutRect() is { } mediaRect)
+                visibleFlyouts.Add(mediaRect);
 
             if (mainWindow.GetVisibleVolumeFlyoutRect() is { } volRect)
                 visibleFlyouts.Add(volRect);
@@ -206,14 +241,21 @@ public partial class DeviceSwitchWindow : MicaWindow
 
         double defaultWidth = visibleFlyouts.Count > 0 ? visibleFlyouts[0].Width : 334;
         var (left, top, width) = ComputeStackedPosition(
-            monitor.workArea,
+            workAreaDips,
             defaultWidth,
             Height,
             SettingsManager.Current.AudioSwitchFlyoutPosition,
             visibleFlyouts);
 
+        return (monitor, left, top, width);
+    }
+
+    private void PositionWindow()
+    {
+        var (_, left, top, width) = ComputePlacement();
         Width = width;
         Left = left;
         Top = top;
+        WindowSlideAnimator.SyncBackdrop(this);
     }
 }

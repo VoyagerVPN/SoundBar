@@ -19,10 +19,7 @@ public partial class MainWindow
 
     private void InitializeTrayAudio()
     {
-        if (volumeMixerWindow != null)
-        {
-            volumeMixerWindow.ViewModel.PropertyChanged += OnVolumeViewModelChangedForTray;
-        }
+        AttachTrayAudioToVolumeMixer();
 
         _trayWheelHook = new TrayWheelHook(nIcon);
         _trayWheelHook.WheelScrolled += OnTrayIconWheelScrolled;
@@ -31,12 +28,37 @@ public partial class MainWindow
         RefreshTrayAudioIndicator();
     }
 
+    private void AttachTrayAudioToVolumeMixer()
+    {
+        if (volumeMixerWindow == null)
+            return;
+
+        volumeMixerWindow.ViewModel.PropertyChanged -= OnVolumeViewModelChangedForTray;
+        volumeMixerWindow.ViewModel.ActiveDeviceChanged -= OnActiveAudioDeviceChangedForTray;
+        volumeMixerWindow.ViewModel.PropertyChanged += OnVolumeViewModelChangedForTray;
+        volumeMixerWindow.ViewModel.ActiveDeviceChanged += OnActiveAudioDeviceChangedForTray;
+    }
+
+    private void DetachTrayAudioFromVolumeMixer()
+    {
+        if (volumeMixerWindow == null)
+            return;
+
+        volumeMixerWindow.ViewModel.PropertyChanged -= OnVolumeViewModelChangedForTray;
+        volumeMixerWindow.ViewModel.ActiveDeviceChanged -= OnActiveAudioDeviceChangedForTray;
+    }
+
+    internal void RefreshTrayWheelCaches(bool iconRecreated)
+    {
+        if (iconRecreated)
+            _trayWheelHook?.InvalidateIdentityCache();
+        else
+            _trayWheelHook?.RefreshTaskbarRects();
+    }
+
     private void CleanupTrayAudio()
     {
-        if (volumeMixerWindow != null)
-        {
-            volumeMixerWindow.ViewModel.PropertyChanged -= OnVolumeViewModelChangedForTray;
-        }
+        DetachTrayAudioFromVolumeMixer();
 
         if (_trayWheelHook != null)
         {
@@ -46,6 +68,15 @@ public partial class MainWindow
         }
     }
 
+    private void OnActiveAudioDeviceChangedForTray(object? sender, EventArgs e)
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            _secondaryVolumeWindow?.HideIfDevice(AudioDeviceMonitor.Instance.GetDefaultRenderDeviceId());
+            RefreshTrayAudioIndicator();
+        });
+    }
+
     private void OnVolumeViewModelChangedForTray(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(ViewModels.VolumeMixerViewModel.MasterVolume)
@@ -53,14 +84,23 @@ public partial class MainWindow
             or nameof(ViewModels.VolumeMixerViewModel.EndpointType)
             or nameof(ViewModels.VolumeMixerViewModel.DeviceName))
         {
-            Dispatcher.InvokeAsync(RefreshTrayAudioIndicator);
+            Dispatcher.InvokeAsync(() => RefreshTrayAudioIndicator());
         }
     }
 
-    internal void RefreshTrayAudioIndicator()
+    internal void RefreshAudioEndpointDisplay()
+    {
+        volumeMixerWindow?.ViewModel.RefreshEndpointMetadata();
+        RefreshTrayAudioIndicator();
+    }
+
+    internal void RefreshTrayAudioIndicator(bool forceIconRedraw = false)
     {
         if (_isCleaningUp)
             return;
+
+        if (forceIconRedraw)
+            _trayIconRenderer.InvalidateCache();
 
         if (!SettingsManager.Current.DynamicAudioTrayIcon)
         {
@@ -75,7 +115,7 @@ public partial class MainWindow
 
         int percent = (int)Math.Round(Math.Clamp(vm.MasterVolume, 0f, 1f) * 100f);
         bool isMuted = vm.IsMasterMuted || percent == 0;
-        var (displayName, endpointType) = ResolveCurrentPlaybackInfo(vm.DeviceName, vm.EndpointType);
+        var (displayName, endpointType) = ResolveCurrentPlaybackInfo(vm.CurrentDeviceId, vm.DeviceName, vm.EndpointType);
 
         WindowsThemeDetector.GetWindowsTheme(out _, out var systemTheme);
         bool isDarkTaskbar = systemTheme == WindowsThemeDetector.ThemeMode.Dark;
@@ -86,25 +126,25 @@ public partial class MainWindow
         nIcon.TooltipText = TrayAudioLogic.FormatTooltip(displayName, percent, isMuted, mutedLabel);
     }
 
-    private (string DisplayName, AudioEndpointType EndpointType) ResolveCurrentPlaybackInfo(
+    private static (string DisplayName, AudioEndpointType EndpointType) ResolveCurrentPlaybackInfo(
+        string? currentDeviceId,
         string fallbackFriendlyName,
         AudioEndpointType fallbackEndpointType)
     {
-        try
+        // Resolve alias and icon override in-memory from SettingsManager (zero STA COM calls).
+        if (!string.IsNullOrWhiteSpace(currentDeviceId))
         {
-            var playbackDevices = AudioSwitchService.GetDevices(AudioDeviceKind.Playback);
-            var active = playbackDevices.FirstOrDefault(d => d.IsDefault);
-            if (active != null)
+            var alias = SettingsManager.Current.AudioDeviceAliases
+                .FirstOrDefault(a => string.Equals(a.DeviceId, currentDeviceId, StringComparison.OrdinalIgnoreCase));
+
+            if (alias != null)
             {
-                string name = !string.IsNullOrWhiteSpace(active.DisplayName)
-                    ? active.DisplayName
+                string name = !string.IsNullOrWhiteSpace(alias.Alias)
+                    ? alias.Alias
                     : fallbackFriendlyName;
-                return (string.IsNullOrWhiteSpace(name) ? "SoundBar" : name, active.EndpointType);
+                AudioEndpointType type = alias.IconOverride ?? fallbackEndpointType;
+                return (string.IsNullOrWhiteSpace(name) ? "SoundBar" : name, type);
             }
-        }
-        catch (Exception ex)
-        {
-            Logger.Debug(ex, "Could not resolve active playback device info for tray indicator");
         }
 
         string fallback = string.IsNullOrWhiteSpace(fallbackFriendlyName) ? "SoundBar" : fallbackFriendlyName;

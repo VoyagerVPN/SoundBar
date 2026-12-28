@@ -5,14 +5,11 @@
              xmlns:classes="clr-namespace:FluentFlyout.Classes"
              StartupUri="MainWindow.xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-             xmlns:mica="clr-namespace:MicaWPF.Styles;assembly=MicaWPF"
              xmlns:converters="clr-namespace:FluentFlyoutWPF.Classes.Converters"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <mica:ThemeDictionary Theme="Auto" DesignModeTheme="Auto"/>
-                <mica:ControlsDictionary />
                 <ui:ThemesDictionary Theme="Unknown"/>
                 <ui:ControlsDictionary />
                 <ResourceDictionary Source="Resources/Styles/CustomToolTip.xaml"/>

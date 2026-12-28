@@ -8,8 +8,9 @@ namespace FluentFlyout.Classes.Pano;
 internal sealed class PanoIntegrationMonitor : IPanoTrackContextTarget, IAsyncDisposable
 {
     private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
-    private static readonly TimeSpan DefaultReconciliationInterval = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan ActiveWaitingReconciliationInterval = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan DefaultReconciliationInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan ActiveWaitingReconciliationInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan DisabledReconciliationInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ChangeDebounceInterval = TimeSpan.FromMilliseconds(40);
     private static readonly TimeSpan RecentOutOfMemoryWindow = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan LogTimestampTolerance = TimeSpan.FromSeconds(5);
@@ -93,6 +94,8 @@ internal sealed class PanoIntegrationMonitor : IPanoTrackContextTarget, IAsyncDi
 
             _cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             _changeSource.Changed += ChangeSource_Changed;
+            if (_processGateway is IPanoProcessLifecycle processLifecycle)
+                processLifecycle.ProcessExited += ProcessLifecycle_Exited;
             _monitorTask = Task.Run(() => RunAsync(_cancellation.Token), CancellationToken.None);
         }
 
@@ -217,6 +220,8 @@ internal sealed class PanoIntegrationMonitor : IPanoTrackContextTarget, IAsyncDi
             _cancellation = null;
             _monitorTask = null;
             _changeSource.Changed -= ChangeSource_Changed;
+            if (_processGateway is IPanoProcessLifecycle processLifecycle)
+                processLifecycle.ProcessExited -= ProcessLifecycle_Exited;
         }
 
         try
@@ -236,6 +241,8 @@ internal sealed class PanoIntegrationMonitor : IPanoTrackContextTarget, IAsyncDi
         {
             cancellation?.Dispose();
             await _changeSource.DisposeAsync();
+            if (_processGateway is IPanoProcessLifecycle processLifecycle)
+                processLifecycle.Dispose();
         }
     }
 
@@ -283,10 +290,17 @@ internal sealed class PanoIntegrationMonitor : IPanoTrackContextTarget, IAsyncDi
         while (!cancellationToken.IsCancellationRequested)
         {
             TimeSpan delay;
-            lock (_stateLock)
+            if (!_isEnabled())
             {
-                bool waitingForScrobble = _currentTrack != null && _matchingScrobble == null;
-                delay = waitingForScrobble ? ActiveWaitingReconciliationInterval : _reconciliationInterval;
+                delay = DisabledReconciliationInterval;
+            }
+            else
+            {
+                lock (_stateLock)
+                {
+                    bool waitingForScrobble = _currentTrack != null && _matchingScrobble == null;
+                    delay = waitingForScrobble ? ActiveWaitingReconciliationInterval : _reconciliationInterval;
+                }
             }
 
             await Task.Delay(delay, _timeProvider, cancellationToken);
@@ -609,7 +623,15 @@ internal sealed class PanoIntegrationMonitor : IPanoTrackContextTarget, IAsyncDi
         Logger.Warn("Pano pending-scrobble database is temporarily unavailable");
     }
 
-    private void ChangeSource_Changed(object? sender, EventArgs e) => RequestRefresh();
+    private void ChangeSource_Changed(object? sender, EventArgs e)
+    {
+        if (_processGateway is IPanoProcessLifecycle processLifecycle)
+            processLifecycle.ResetNotRunningBackoff();
+
+        RequestRefresh();
+    }
+
+    private void ProcessLifecycle_Exited(object? sender, EventArgs e) => RequestRefresh();
 
     private static bool TracksEqual(PanoTrackContext? left, PanoTrackContext? right)
     {

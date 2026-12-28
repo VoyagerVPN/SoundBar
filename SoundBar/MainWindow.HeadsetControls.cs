@@ -3,6 +3,7 @@
 
 using FluentFlyout.Classes.Settings;
 using FluentFlyoutWPF.Classes;
+using FluentFlyoutWPF.Windows;
 
 namespace FluentFlyoutWPF;
 
@@ -10,9 +11,9 @@ public partial class MainWindow
 {
     // TODO: Commented out lines are heuristic checks for play/pause toggles that aren't completely reliable, so they are disabled for now. If a better method is found, they can be re-enabled.
 
-    private const int LocalInputGracePeriodMs = 500;
-
     private ExternalVolumeMonitor? _externalVolumeMonitor;
+    private SecondaryDeviceVolumeMonitor? _secondaryDeviceVolumeMonitor;
+    private SecondaryVolumeWindow? _secondaryVolumeWindow;
     //private readonly Dictionary<string, GlobalSystemMediaTransportControlsSessionPlaybackStatus> _lastPlaybackStatuses = [];
 
     private void InitializeHeadsetControls()
@@ -23,8 +24,11 @@ public partial class MainWindow
         //mediaManager.OnAnyPlaybackStateChanged += HeadsetControls_OnPlaybackStateChanged;
         //mediaManager.OnAnySessionClosed += HeadsetControls_OnSessionClosed;
 
-        _externalVolumeMonitor = new ExternalVolumeMonitor(LocalInputGracePeriodMs);
+        _externalVolumeMonitor = new ExternalVolumeMonitor();
         _externalVolumeMonitor.ExternalVolumeChanged += HeadsetControls_OnExternalVolumeChanged;
+
+        _secondaryDeviceVolumeMonitor = new SecondaryDeviceVolumeMonitor();
+        _secondaryDeviceVolumeMonitor.SecondaryVolumeChanged += HeadsetControls_OnSecondaryDeviceVolumeChanged;
     }
 
     private void DisposeHeadsetControls()
@@ -38,6 +42,17 @@ public partial class MainWindow
             _externalVolumeMonitor.Dispose();
             _externalVolumeMonitor = null;
         }
+
+        if (_secondaryDeviceVolumeMonitor != null)
+        {
+            _secondaryDeviceVolumeMonitor.SecondaryVolumeChanged -= HeadsetControls_OnSecondaryDeviceVolumeChanged;
+            _secondaryDeviceVolumeMonitor.Dispose();
+            _secondaryDeviceVolumeMonitor = null;
+        }
+
+        if (_secondaryVolumeWindow?.IsLoaded == true)
+            _secondaryVolumeWindow.Close();
+        _secondaryVolumeWindow = null;
     }
 
     private void HeadsetControls_OnExternalVolumeChanged(object? sender, EventArgs e)
@@ -48,6 +63,21 @@ public partial class MainWindow
                 TryShowMediaFlyoutDebounced();
 
             ShowVolumeFlyout();
+        });
+    }
+
+    private void HeadsetControls_OnSecondaryDeviceVolumeChanged(object? sender, SecondaryDeviceVolumeEventArgs e)
+    {
+        if (!SettingsManager.Current.VolumeControlEnabled)
+            return;
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_isCleaningUp || _secondaryDeviceVolumeMonitor == null)
+                return;
+
+            _secondaryVolumeWindow ??= new SecondaryVolumeWindow(_secondaryDeviceVolumeMonitor);
+            _secondaryVolumeWindow.ShowSecondaryVolume(e);
         });
     }
 

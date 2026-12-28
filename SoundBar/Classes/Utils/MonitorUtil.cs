@@ -81,6 +81,22 @@ public static class MonitorUtil
         return GetMonitorInfoInternal(hMonitor);
     }
 
+    public static Rect GetMonitorWorkAreaDips(int index = 0)
+    {
+        var monitor = GetSelectedMonitor(index);
+        if (monitor.workArea.IsEmpty)
+            return SystemParameters.WorkArea;
+
+        double dpiX = monitor.dpiX > 0 ? monitor.dpiX : 96.0;
+        double dpiY = monitor.dpiY > 0 ? monitor.dpiY : 96.0;
+
+        return new Rect(
+            monitor.workArea.Left * 96.0 / dpiX,
+            monitor.workArea.Top * 96.0 / dpiY,
+            monitor.workArea.Width * 96.0 / dpiX,
+            monitor.workArea.Height * 96.0 / dpiY);
+    }
+
     public static Rect GetWorkAreaDips(double left, double top)
     {
         if (double.IsNaN(left) || double.IsNaN(top))

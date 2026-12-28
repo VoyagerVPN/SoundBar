@@ -5,7 +5,11 @@ using FluentFlyout.Classes.AudioSwitcher;
 using FluentFlyout.Classes.Settings;
 using FluentFlyout.Classes.Tray;
 using FluentFlyoutWPF.Classes;
+using FluentFlyoutWPF.Classes.Converters;
 using FluentFlyoutWPF.ViewModels;
+using NAudio.CoreAudioApi;
+using System.Globalization;
+using Wpf.Ui.Controls;
 using Xunit;
 
 namespace SoundBar.Tests;
@@ -104,5 +108,100 @@ public sealed class TrayAudioLogicTests
         {
             SettingsManager.Current = previous;
         }
+    }
+
+    [Theory]
+    [InlineData(DataFlow.Render, Role.Multimedia, true)]
+    [InlineData(DataFlow.Render, Role.Console, true)]
+    [InlineData(DataFlow.Render, Role.Communications, false)]
+    [InlineData(DataFlow.Capture, Role.Multimedia, false)]
+    [InlineData(DataFlow.Capture, Role.Console, false)]
+    public void ShouldHandleDefaultDeviceChange_HandlesRenderPlaybackRoles(DataFlow flow, Role role, bool expected)
+    {
+        Assert.Equal(expected, AudioDeviceMonitor.ShouldHandleDefaultDeviceChange(flow, role));
+    }
+
+    [Theory]
+    [InlineData(null, null, false)]
+    [InlineData("", "  ", false)]
+    [InlineData("{dev-1}", "{DEV-1}", false)]
+    [InlineData("{dev-1}", "{dev-2}", true)]
+    [InlineData(null, "{dev-2}", true)]
+    [InlineData("{dev-1}", null, true)]
+    public void HasDefaultDeviceChanged_DetectsDriftCaseInsensitively(
+        string? currentId,
+        string? systemDefaultId,
+        bool expected)
+    {
+        Assert.Equal(expected, VolumeMixerViewModel.HasDefaultDeviceChanged(currentId, systemDefaultId));
+    }
+
+    [Fact]
+    public void VolumeToSpeakerSymbolConverter_UsesHeadphonesSymbolForHeadphonesOverride()
+    {
+        var converter = new VolumeToSpeakerSymbolConverter();
+        object symbol = converter.Convert([0.40f, AudioEndpointType.Headphones], typeof(SymbolRegular), null!, CultureInfo.InvariantCulture);
+
+        Assert.Equal(SymbolRegular.Headphones24, symbol);
+    }
+
+    [Theory]
+    [InlineData(0, false, 0)]
+    [InlineData(1, false, 1)]
+    [InlineData(33, false, 1)]
+    [InlineData(34, false, 2)]
+    [InlineData(66, false, 2)]
+    [InlineData(67, false, 3)]
+    [InlineData(100, false, 3)]
+    [InlineData(80, true, 0)]
+    public void AudioVolumeIconRenderer_ComputeVolumeBucket_MatchesThreeLevelScale(int percent, bool muted, int expectedBucket)
+    {
+        Assert.Equal(expectedBucket, AudioVolumeIconRenderer.ComputeVolumeBucket(percent, muted));
+    }
+
+    [Theory]
+    [InlineData(AudioEndpointType.Speakers, 0.50f, false)]
+    [InlineData(AudioEndpointType.Speakers, 0.50f, true)]
+    [InlineData(AudioEndpointType.Headphones, 0.75f, false)]
+    [InlineData(AudioEndpointType.Headphones, 0.75f, true)]
+    [InlineData(AudioEndpointType.DigitalDisplay, 0.25f, false)]
+    [InlineData(AudioEndpointType.DigitalDisplay, 0.0f, true)]
+    public void AudioVolumeIconConverter_ProducesFrozenVectorDrawingImageForAllEndpoints(
+        AudioEndpointType endpointType,
+        float volume,
+        bool isMuted)
+    {
+        var converter = new AudioVolumeIconConverter();
+        object result = converter.Convert(
+            [volume, endpointType, isMuted, System.Windows.Media.Brushes.White],
+            typeof(System.Windows.Media.ImageSource),
+            null!,
+            CultureInfo.InvariantCulture);
+
+        var drawingImage = Assert.IsType<System.Windows.Media.DrawingImage>(result);
+        Assert.True(drawingImage.IsFrozen);
+        Assert.Equal(AudioVolumeIconRenderer.CanvasSize, drawingImage.Width, 2);
+        Assert.Equal(AudioVolumeIconRenderer.CanvasSize, drawingImage.Height, 2);
+    }
+
+    [Theory]
+    [InlineData("dev-headset", "dev-speakers", 0.40f, false, 0.44f, false, true)]
+    [InlineData("dev-headset", "dev-speakers", 0.40f, false, 0.40f, true, true)]
+    [InlineData("dev-headset", "dev-speakers", 0.40f, false, 0.40f, false, false)]
+    [InlineData("dev-speakers", "dev-speakers", 0.40f, false, 0.50f, false, false)]
+    [InlineData("DEV-SPEAKERS", "dev-speakers", 0.40f, false, 0.50f, false, false)]
+    [InlineData("", "dev-speakers", 0.40f, false, 0.50f, false, false)]
+    public void ShouldNotifySecondaryChange_FiltersDefaultAndNoOpUpdates(
+        string deviceId,
+        string? defaultId,
+        float prevVol,
+        bool prevMuted,
+        float curVol,
+        bool curMuted,
+        bool expected)
+    {
+        Assert.Equal(
+            expected,
+            SecondaryDeviceVolumeMonitor.ShouldNotifySecondaryChange(deviceId, defaultId, prevVol, prevMuted, curVol, curMuted));
     }
 }

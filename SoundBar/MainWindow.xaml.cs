@@ -12,8 +12,6 @@ using FluentFlyoutWPF.Classes.Services;
 using FluentFlyoutWPF.Classes.Utils;
 using FluentFlyoutWPF.ViewModels;
 using FluentFlyoutWPF.Windows;
-using MicaWPF.Controls;
-using MicaWPF.Core.Extensions;
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -34,17 +32,15 @@ using static WindowsMediaController.MediaManager;
 
 namespace FluentFlyoutWPF;
 
-public partial class MainWindow : MicaWindow
+public partial class MainWindow : Window
 {
     private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
 
     private int WM_TASKBARCREATED, WM_SHELLHOOK;
 
-    private IntPtr _hookId = IntPtr.Zero;
-    private LowLevelKeyboardProc _hookProc;
-
     private CancellationTokenSource cts; // to close the flyout after a certain time
     private long _lastFlyoutTime = 0;
+    private long _mediaFlyoutHideDeadlineTick = 0;
 
     public readonly WindowsMediaController.MediaManager mediaManager = new();
 
@@ -61,7 +57,6 @@ public partial class MainWindow : MicaWindow
     private bool _acrylicEnabled = false; // default off to handle initialization
 
     static Mutex singleton = new Mutex(true, "SoundBar"); // to prevent multiple instances of the app
-    private bool _volumeShortcutKeyDown;
 
     private readonly int _seekbarUpdateInterval = 300;
     private readonly Timer _positionTimer;
@@ -87,27 +82,40 @@ public partial class MainWindow : MicaWindow
 
     private readonly FantCover _songCover;
     private readonly bool _isPreviewMode;
+    private string? _lastFlyoutTrackKey;
 
     internal MainWindow(bool previewMode)
     {
         _isPreviewMode = previewMode;
         DataContext = SettingsManager.Current;
         WindowHelper.SetNoActivate(this);
+        WindowBlurHelper.ConfigureBorderlessFlyoutChrome(this);
         InitializeComponent();
-        _songCover = new FantCover(SongImageBorder, SongImage);
+        Opacity = 1;
+        _songCover = new FantCover(
+            SongImageBorder,
+            SongImage,
+            previousOverlay: SongImagePreviousOverlay,
+            previousBrush: SongImagePrevious,
+            scaleTarget: SongImageBorder);
         WindowHelper.SetTopmost(this);
         _displayRefreshTimer = new DispatcherTimer(DispatcherPriority.Background);
         cts = new CancellationTokenSource();
         _positionTimer = new Timer(_ => { }, null, Timeout.Infinite, Timeout.Infinite);
-        _hookProc = (_, _, _) => IntPtr.Zero;
     }
 
     public MainWindow()
     {
         DataContext = SettingsManager.Current;
         WindowHelper.SetNoActivate(this); // prevents some fullscreen apps from minimizing
+        WindowBlurHelper.ConfigureBorderlessFlyoutChrome(this);
         InitializeComponent();
-        _songCover = new FantCover(SongImageBorder, SongImage);
+        _songCover = new FantCover(
+            SongImageBorder,
+            SongImage,
+            previousOverlay: SongImagePreviousOverlay,
+            previousBrush: SongImagePrevious,
+            scaleTarget: SongImageBorder);
         WindowHelper.SetTopmost(this); // more prevention of fullscreen apps minimizing
 
         _displayRefreshTimer = new DispatcherTimer(DispatcherPriority.Background)
@@ -118,9 +126,10 @@ public partial class MainWindow : MicaWindow
 
         if (!singleton.WaitOne(TimeSpan.Zero, true)) // if another instance is already running, close this one
         {
-            // Signal the existing instance to open settings
-            Task.Run(() =>
+            // During Windows autostart, never pop open Settings if an instance is already running.
+            if (!StartupRegistration.IsAutostartLaunch(Environment.GetCommandLineArgs()))
             {
+                // Signal the existing instance to open settings
                 try
                 {
                     using (EventWaitHandle settingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "SoundBar_OpenSettings"))
@@ -132,7 +141,7 @@ public partial class MainWindow : MicaWindow
                 {
                     Logger.Error(ex, "Failed to signal existing instance");
                 }
-            });
+            }
 
             Environment.Exit(0);
         }
@@ -172,12 +181,16 @@ public partial class MainWindow : MicaWindow
         // RestoreSettings may replace SettingsManager.Current instance, so rebind DataContext.
         DataContext = SettingsManager.Current;
 
-        if (SettingsManager.Current.Startup == true) // add to startup programs if enabled, needs improvement
+        if (SettingsManager.Current.Startup == true)
         {
-            RegistryKey? key = Registry.CurrentUser.OpenSubKey("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", true);
-            string? executablePath = Environment.ProcessPath;
-            if (key != null && executablePath != null)
-                key.SetValue("SoundBar", executablePath);
+            try
+            {
+                StartupRegistration.Apply(true);
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex, "Failed to refresh startup registration");
+            }
         }
 
         // display tray icon if enabled
@@ -190,18 +203,16 @@ public partial class MainWindow : MicaWindow
 
         mediaManager.Start();
 
-        _hookProc = HookCallback;
-        _hookId = SetHook(_hookProc);
-
         WindowStartupLocation = WindowStartupLocation.Manual;
-        Left = -Width - 20; // workaround for window appearing on the screen before the animation starts
-        CustomWindowChrome.CaptionHeight = 0; // hide the title bar
+        Left = -9999; // keep hidden off-screen across multi-monitor setups before the first animation
+        Top = -9999;
 
         mediaManager.OnAnyMediaPropertyChanged += MediaManager_OnAnyMediaPropertyChanged;
         mediaManager.OnAnyPlaybackStateChanged += CurrentSession_OnPlaybackStateChanged;
         mediaManager.OnAnyTimelinePropertyChanged += MediaManager_OnAnyTimelinePropertyChanged;
         mediaManager.OnAnySessionOpened += MediaManager_OnAnySessionOpened;
         mediaManager.OnAnySessionClosed += MediaManager_OnAnySessionClosed;
+        mediaManager.OnFocusedSessionChanged += MediaManager_OnFocusedSessionChanged;
 
         InitializeHeadsetControls();
 
@@ -339,11 +350,7 @@ public partial class MainWindow : MicaWindow
 
     public void RefreshFilteredMedia()
     {
-        var state = SyncStateMachineFromMediaManager();
-        UpdateTaskbar();
-
-        if (IsVisible)
-            ApplyFlyoutStateToUi(state, GetActiveMediaSession());
+        SyncAndRefreshAllMediaUi(forceTaskbar: true);
     }
 
     public async Task<bool> TrySkipPreviousAsync()
@@ -367,9 +374,9 @@ public partial class MainWindow : MicaWindow
     private Task<MediaCommandResult> ExecuteTargetedMediaCommandAsync(Func<MediaSession, Task<bool>> command)
     {
         var sessions = GetSwitchableSessions();
-        string? pinnedId = string.IsNullOrWhiteSpace(SettingsManager.Current.PinnedSessionId)
+        string? pinnedId = string.IsNullOrWhiteSpace(FlyoutStateMachine.Current.PinnedSessionId)
             ? null
-            : SettingsManager.Current.PinnedSessionId;
+            : FlyoutStateMachine.Current.PinnedSessionId;
         string? focusedId = GetActiveMediaSession()?.Id;
         string? playingId = sessions.FirstOrDefault(s =>
             s.ControlSession?.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)?.Id;
@@ -479,223 +486,101 @@ public partial class MainWindow : MicaWindow
         return (left, top);
     }
 
-    public void OpenAnimation(MicaWindow window, bool alwaysBottom = false, MonitorInfo? selectedMonitor = null, MicaWindow? aboveReference = null, bool reserveNativeVolumeOsdSpace = false, int? position = null)
+    public void OpenAnimation(Window window, bool alwaysBottom = false, MonitorInfo? selectedMonitor = null, Window? aboveReference = null, bool reserveNativeVolumeOsdSpace = false, int? position = null)
     {
-        if (window.Triggers[0] is not EventTrigger eventTriggers)
-        {
-            Logger.Error("OpenAnimation: EventTriggers is null.");
-            return;
-        }
-        if (eventTriggers.Actions[0] is not BeginStoryboard beginStoryboard)
-        {
-            Logger.Error("OpenAnimation: BeginStoryboard is null.");
-            return;
-        }
-        var storyboard = beginStoryboard.Storyboard;
-
-        DoubleAnimation moveAnimation = (DoubleAnimation)storyboard.Children[0];
         var monitor = selectedMonitor != null ? selectedMonitor.Value : getSelectedMonitor();
         var workArea = monitor.workArea;
 
-        // prevent flickering
-        WindowHelper.SetVisibility(window, false); // window.Visibility = Visibility.Hidden works with some delay
-
-        // Update the DPI by moving the window to the target workArea, ignoring WPF scaling
-        WindowHelper.SetPosition(window, workArea.Left, workArea.Top);
-        var windowRect = WindowHelper.GetPlacement(window); // here we take the updated window size in raw coordinates.
-
-        double window_left = 0;
-
-        // If a reference window is provided and visible, position the window next to it
-        if (aboveReference != null && aboveReference.IsVisible)
+        bool isReversingClose = WindowSlideAnimator.IsClosing(window);
+        if (!isReversingClose)
         {
-            // Here we work with raw monitor coordinates, without taking DPI into account.
+            // prevent flickering when opening from hidden state
+            WindowHelper.SetVisibility(window, false);
+
+            // Update the DPI by moving the window to the target workArea, ignoring WPF scaling
+            WindowHelper.SetPosition(window, workArea.Left, workArea.Top);
+        }
+        var windowRect = WindowHelper.GetPlacement(window);
+
+        double window_left;
+        double restTopPx;
+        int anchorPosition;
+
+        bool hasVisibleRef = aboveReference != null && (aboveReference.IsVisible
+            || (ReferenceEquals(aboveReference, this) && !_isHiding && Visibility == Visibility.Visible));
+
+        if (hasVisibleRef && aboveReference != null)
+        {
+            anchorPosition = SettingsManager.Current.Position;
             double refWidth = aboveReference.Width * monitor.dpiX / 96.0;
             double refHeight = aboveReference.Height * monitor.dpiY / 96.0;
             var refRect = new Rect(0, 0, refWidth, refHeight);
             var (refLeft, refTop) = GetFinalPosition(refRect, workArea, reserveNativeVolumeOsdSpace);
 
-            window_left = refLeft + refWidth / 2 - windowRect.Width / 2;
-            double aboveTop = refTop - windowRect.Height - 8;
-            bool isTop = SettingsManager.Current.Position switch
+            if (WindowSlideAnimator.GetTargetRectDips(aboveReference) is { } targetDips)
             {
-                3 or 4 or 5 => true,
-                _ => false
-            };
+                refLeft = targetDips.Left * monitor.dpiX / 96.0;
+                refTop = targetDips.Top * monitor.dpiY / 96.0;
+                refWidth = targetDips.Width * monitor.dpiX / 96.0;
+                refHeight = targetDips.Height * monitor.dpiY / 96.0;
+            }
 
-            // If the reference window is too close to the top edge, we place the flyout below it instead of above to prevent it from going off-screen.
-            if (isTop)
-                aboveTop = refTop + refHeight + 8;
-
-            moveAnimation.To = aboveTop;
-            if (SettingsManager.Current.FlyoutAnimationSpeed == 0)
-                moveAnimation.From = moveAnimation.To;
-            else
-                moveAnimation.From = isTop ? aboveTop - 20 : aboveTop + 20;
+            window_left = refLeft + refWidth / 2 - windowRect.Width / 2;
+            bool isTop = anchorPosition is 3 or 4 or 5;
+            restTopPx = isTop ? refTop + refHeight + 8 : refTop - windowRect.Height - 8;
         }
-        // default behavior: position the flyout based on the user's settings
-        else if (alwaysBottom == false)
+        else if (!alwaysBottom)
         {
             _position = position ?? SettingsManager.Current.Position;
-            if (_position == 0)
-            {
-                window_left = workArea.Left + 16;
-                moveAnimation.To = workArea.Top + workArea.Height - windowRect.Height - 16;
-                if (SettingsManager.Current.FlyoutAnimationSpeed == 0) // if off, don't animate (just appear at the bottom)
-                    moveAnimation.From = moveAnimation.To;
-                else
-                    moveAnimation.From = workArea.Top + workArea.Height - windowRect.Height + 4; // appear from the bottom of the screen
-            }
-            else if (_position == 1)
-            {
-                window_left = workArea.Left + workArea.Width / 2 - windowRect.Width / 2;
-                double bottomMargin = GetBottomCenterFlyoutBottomMargin(reserveNativeVolumeOsdSpace);
-                double moveTo = workArea.Top + workArea.Height - windowRect.Height - bottomMargin;
-                moveAnimation.To = moveTo;
-                if (SettingsManager.Current.FlyoutAnimationSpeed == 0)
-                    moveAnimation.From = moveTo;
-                else
-                    moveAnimation.From = moveTo + 20;
-            }
-            else if (_position == 2)
-            {
-                window_left = workArea.Left + workArea.Width - windowRect.Width - 16;
-                moveAnimation.To = workArea.Top + workArea.Height - windowRect.Height - 16;
-                if (SettingsManager.Current.FlyoutAnimationSpeed == 0)
-                    moveAnimation.From = moveAnimation.To;
-                else
-                    moveAnimation.From = workArea.Top + workArea.Height - windowRect.Height + 4;
-            }
-            else if (_position == 3)
-            {
-                window_left = workArea.Left + 16;
-                moveAnimation.To = workArea.Top + 16;
-                if (SettingsManager.Current.FlyoutAnimationSpeed == 0)
-                    moveAnimation.From = moveAnimation.To;
-                else
-                    moveAnimation.From = workArea.Top + -4;
-            }
-            else if (_position == 4)
-            {
-                window_left = workArea.Left + workArea.Width / 2 - windowRect.Width / 2;
-                moveAnimation.To = workArea.Top + 16;
-                if (SettingsManager.Current.FlyoutAnimationSpeed == 0)
-                    moveAnimation.From = moveAnimation.To;
-                else
-                    moveAnimation.From = workArea.Top + -4;
-            }
-            else if (_position == 5)
-            {
-                window_left = workArea.Left + workArea.Width - windowRect.Width - 16;
-                moveAnimation.To = workArea.Top + 16;
-                if (SettingsManager.Current.FlyoutAnimationSpeed == 0)
-                    moveAnimation.From = moveAnimation.To;
-                else
-                    moveAnimation.From = workArea.Top + -4;
-            }
+            anchorPosition = _position;
+            (window_left, restTopPx) = GetFinalPosition(windowRect, workArea, reserveNativeVolumeOsdSpace);
         }
-        // other cases (e.g. if alwaysBottom is true): position the flyout at the bottom center of the screen
         else
         {
+            anchorPosition = 1;
             window_left = workArea.Left + workArea.Width / 2 - windowRect.Width / 2;
-            moveAnimation.To = workArea.Top + workArea.Height - windowRect.Height - 16;
-            if (SettingsManager.Current.FlyoutAnimationSpeed == 0)
-                moveAnimation.From = moveAnimation.To;
-            else
-                moveAnimation.From = workArea.Top + workArea.Height - windowRect.Height + 4;
+            restTopPx = workArea.Top + workArea.Height - windowRect.Height - 16;
         }
 
-        // Set the initial position in raw coordinates.
-        WindowHelper.SetPosition(window, window_left, moveAnimation.From!.Value);
+        int rawDuration = getDuration();
+        int msDuration = rawDuration == 0 ? 0 : Math.Clamp(rawDuration, 160, 280);
+        var mode = WindowSlideAnimator.NormalizeMode(SettingsManager.Current.FlyoutAnimationMode);
 
-        // Next coordinates will be used to set Window.Top, which takes DPI into account,
-        // so we need to convert the coordinates to DPI scale.
-        moveAnimation.From *= 96.0 / monitor.dpiY;
-        moveAnimation.To *= 96.0 / monitor.dpiY;
-
-        int msDuration = getDuration();
-
-        DoubleAnimation opacityAnimation = (DoubleAnimation)storyboard.Children[1];
-        if (SettingsManager.Current.FlyoutAnimationSpeed != 0) opacityAnimation.From = 0;
-        opacityAnimation.To = 1;
-        opacityAnimation.Duration = new Duration(TimeSpan.FromMilliseconds(msDuration));
-
-        if (SettingsManager.Current.FlyoutAnimationEasingStyle == 0) moveAnimation.EasingFunction = opacityAnimation.EasingFunction = null;
-        else moveAnimation.EasingFunction = opacityAnimation.EasingFunction = getEasingStyle(true);
-        moveAnimation.Duration = new Duration(TimeSpan.FromMilliseconds(msDuration));
-
-        storyboard.Begin(window);
-        WindowHelper.SetVisibility(window, true);
-        WindowHelper.SetTopmost(window);
+        WindowSlideAnimator.AnimateOpen(
+            window,
+            mode,
+            monitor,
+            window_left,
+            restTopPx,
+            windowRect.Width,
+            windowRect.Height,
+            anchorPosition,
+            msDuration);
     }
 
-    public void CloseAnimation(MicaWindow window, MonitorInfo? selectedMonitor = null)
+    public int CloseAnimation(Window window, MonitorInfo? selectedMonitor = null, Action? onCompleted = null, int? anchorPositionOverride = null)
     {
-        if (window.Triggers[0] is not EventTrigger eventTriggers)
-        {
-            Logger.Error("CloseAnimation: EventTriggers is null.");
-            return;
-        }
-        if (eventTriggers.Actions[0] is not BeginStoryboard beginStoryboard)
-        {
-            Logger.Error("CloseAnimation: BeginStoryboard is null.");
-            return;
-        }
-        var storyboard = beginStoryboard.Storyboard;
-
-        DoubleAnimation moveAnimation = (DoubleAnimation)storyboard.Children[0];
         var monitor = selectedMonitor != null ? selectedMonitor.Value : getSelectedMonitor();
-        var workArea = monitor.workArea;
-        Rect windowRect = WindowHelper.GetPlacement(window);
+        int rawDuration = getDuration();
+        int msDuration = rawDuration == 0 ? 0 : Math.Clamp(rawDuration, 160, 240);
+        var mode = WindowSlideAnimator.NormalizeMode(SettingsManager.Current.FlyoutAnimationMode);
+        int anchorPosition = anchorPositionOverride ?? SettingsManager.Current.Position;
 
-        // Use the window's actual current position as the animation start
-        moveAnimation.From = windowRect.Top;
+        WindowSlideAnimator.AnimateClose(
+            window,
+            mode,
+            monitor,
+            anchorPosition,
+            msDuration,
+            onCompleted);
 
-        if (SettingsManager.Current.FlyoutAnimationSpeed != 0)
-        {
-            // Determine slide direction
-            bool isTopHalf = windowRect.Top + windowRect.Height / 2 < workArea.Top + workArea.Height / 2;
-            moveAnimation.To = windowRect.Top + (isTopHalf ? -20 : 20);
-        }
-
-        moveAnimation.From *= 96.0 / monitor.dpiY;
-        if (moveAnimation.To != null)
-            moveAnimation.To *= 96.0 / monitor.dpiY;
-
-        int msDuration = getDuration();
-
-        DoubleAnimation opacityAnimation = (DoubleAnimation)storyboard.Children[1];
-        opacityAnimation.From = 1;
-        if (SettingsManager.Current.FlyoutAnimationSpeed != 0) opacityAnimation.To = 0;
-        opacityAnimation.Duration = new Duration(TimeSpan.FromMilliseconds(msDuration));
-
-        if (SettingsManager.Current.FlyoutAnimationEasingStyle == 0) moveAnimation.EasingFunction = opacityAnimation.EasingFunction = null;
-        else moveAnimation.EasingFunction = opacityAnimation.EasingFunction = getEasingStyle(false);
-        moveAnimation.Duration = new Duration(TimeSpan.FromMilliseconds(msDuration));
-
-        storyboard.Begin(window);
+        return msDuration;
     }
 
     public void UpdateTaskbar()
     {
-        var activeSession = GetActiveMediaSession();
-        if (!mediaManager.IsStarted || activeSession == null)
-        {
-            taskbarWindow?.UpdateUi("-", "-", null, GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed);
-            UpdateTaskbarPlaybackProgress();
-            return;
-        }
-
-        var songInfo = TryGetMediaProperties(activeSession.ControlSession);
-        if (songInfo == null)
-            return;
-
-        var playbackInfo = activeSession.ControlSession.GetPlaybackInfo();
-        var thumbnail = BitmapHelper.GetThumbnail(songInfo.Thumbnail);
-        var mediaPlayerIcon = MediaPlayerData.GetAndCacheMediaPlayerData(activeSession.Id).Item2;
-        BitmapHelper.GetDominantColors(1);
-        taskbarWindow?.UpdateUi(songInfo.Title, songInfo.Artist, thumbnail, playbackInfo.PlaybackStatus, playbackInfo.Controls, mediaPlayerIcon);
-        UpdateTaskbarPlaybackProgress(activeSession);
+        var (state, activeSession) = SyncMediaState();
+        RenderTaskbarFromState(state, activeSession, force: true);
     }
 
     private void UpdateTaskbarPlaybackProgress(MediaSession? mediaSession = null)
@@ -743,7 +628,7 @@ public partial class MainWindow : MicaWindow
     {
         if (
             SettingsManager.Current.PauseOtherSessionsEnabled
-            && mediaSession.ControlSession.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing
+            && mediaSession.ControlSession?.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing
             )
         {
             PauseOtherSessions(mediaSession);
@@ -753,8 +638,8 @@ public partial class MainWindow : MicaWindow
     private void CurrentSession_OnPlaybackStateChanged(MediaSession mediaSession, GlobalSystemMediaTransportControlsSessionPlaybackInfo? playbackInfo = null)
     {
 #if DEBUG
-        Logger.Debug("Playback state changed: " + mediaSession.Id + " " + mediaSession.ControlSession.GetPlaybackInfo().PlaybackStatus);
-#endif     
+        Logger.Debug("Playback state changed: " + mediaSession.Id + " " + mediaSession.ControlSession?.GetPlaybackInfo()?.PlaybackStatus);
+#endif
         pauseOtherMediaSessionsIfNeeded(mediaSession);
 
         if (IsSessionAllowed(mediaSession)
@@ -765,38 +650,9 @@ public partial class MainWindow : MicaWindow
             _mediaCommandRouter.ObservePlayingSession(mediaSession.Id);
         }
 
-        var state = SyncStateMachineFromMediaManager();
-        var focusedSession = GetActiveMediaSession();
-        if (focusedSession == null)
-        {
-            taskbarWindow?.UpdateUi("-", "-", null, GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed);
-            UpdateTaskbarPlaybackProgress();
-            return;
-        }
-
-        var tbSongInfo = TryGetMediaProperties(focusedSession.ControlSession);
-        if (tbSongInfo != null)
-        {
-            var tbThumbnail = BitmapHelper.GetThumbnail(tbSongInfo.Thumbnail);
-            var mediaPlayerIcon = MediaPlayerData.GetAndCacheMediaPlayerData(focusedSession.Id).Item2;
-            BitmapHelper.GetDominantColors(1);
-            var tbPlayback = focusedSession.ControlSession.GetPlaybackInfo();
-
-            taskbarWindow?.UpdateUi(tbSongInfo.Title, tbSongInfo.Artist, tbThumbnail, tbPlayback?.PlaybackStatus, tbPlayback?.Controls, mediaPlayerIcon);
-        }
-
-        SyncPanoTrackContext(focusedSession);
-        UpdateTaskbarPlaybackProgress(focusedSession);
-
-        if (IsVisible)
-        {
-            ApplyFlyoutStateToUi(state, focusedSession);
-        }
+        SyncAndRefreshAllMediaUi();
     }
 
-    // for determining whether MediaPropertyChanged has no changes
-    private string previousMediaProperty = "";
-    private int previousMediaPropertyThumbnail = 0;
     private void MediaManager_OnAnyMediaPropertyChanged(MediaSession mediaSession, GlobalSystemMediaTransportControlsSessionMediaProperties mediaProperties)
     {
         // sometimes mediaSession.ControlSession can be null
@@ -804,159 +660,91 @@ public partial class MainWindow : MicaWindow
             return;
 
 #if DEBUG
-        Logger.Debug("Media property changed: " + mediaProperties.Title + " " + mediaSession.ControlSession.GetPlaybackInfo().PlaybackStatus);
+        Logger.Debug("Media property changed: " + mediaProperties.Title + " " + mediaSession.ControlSession.GetPlaybackInfo()?.PlaybackStatus);
 #endif
-        var currentActiveSession = GetActiveMediaSession();
-        if (currentActiveSession == null)
-        {
-            taskbarWindow?.UpdateUi("-", "-", null, GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed);
-            UpdateTaskbarPlaybackProgress();
-            return;
-        }
-
-        var songInfo = TryGetMediaProperties(currentActiveSession.ControlSession);
-        if (songInfo == null)
-            return;
-
-        var playbackInfo = currentActiveSession.ControlSession.GetPlaybackInfo();
-
-        string check = songInfo.Title + songInfo.Artist + playbackInfo.PlaybackStatus;
-        int checkThumbnail = BitmapHelper.GetStableThumbnailHash(songInfo.Thumbnail);
-        if (previousMediaProperty == check && previousMediaPropertyThumbnail == checkThumbnail)
-            return; // prevent multiple calls for the same song info
-
-        previousMediaProperty = check;
-        previousMediaPropertyThumbnail = checkThumbnail;
-
-        var thumbnail = BitmapHelper.GetThumbnail(songInfo.Thumbnail);
-        var mediaPlayerIcon = MediaPlayerData.GetAndCacheMediaPlayerData(currentActiveSession.Id).Item2;
-        BitmapHelper.GetDominantColors(1);
-
-        taskbarWindow?.UpdateUi(songInfo.Title, songInfo.Artist, thumbnail, playbackInfo.PlaybackStatus, playbackInfo.Controls, mediaPlayerIcon);
-        SyncPanoTrackContext(currentActiveSession);
-        UpdateTaskbarPlaybackProgress(currentActiveSession);
-
         pauseOtherMediaSessionsIfNeeded(mediaSession);
 
         if (IsSessionAllowed(mediaSession)
             && !string.IsNullOrWhiteSpace(mediaSession.Id)
-            && (playbackInfo?.PlaybackStatus ?? mediaSession.ControlSession?.GetPlaybackInfo()?.PlaybackStatus)
+            && mediaSession.ControlSession.GetPlaybackInfo()?.PlaybackStatus
                 == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
         {
             _mediaCommandRouter.ObservePlayingSession(mediaSession.Id);
-
-            // If another session explicitly starts playing, follow it instead of staying stuck on a paused pinned session.
-            if (!string.IsNullOrEmpty(SettingsManager.Current.PinnedSessionId)
-                && !string.Equals(SettingsManager.Current.PinnedSessionId, mediaSession.Id, StringComparison.OrdinalIgnoreCase))
-            {
-                SettingsManager.Current.PinnedSessionId = string.Empty;
-            }
         }
 
-        if (IsVisible)
-        {
-            var focusedSession = GetActiveMediaSession();
-            if (focusedSession != null)
-            {
-                HandlePlayBackState(focusedSession.ControlSession.GetPlaybackInfo()?.PlaybackStatus);
-                UpdateUI(focusedSession);
-            }
-        }
+        SyncAndRefreshAllMediaUi();
     }
 
     private void MediaManager_OnAnyTimelinePropertyChanged(MediaSession mediaSession, GlobalSystemMediaTransportControlsSessionTimelineProperties timelineProperties)
     {
-        if (GetActiveMediaSession() is not { } session || session.Id != mediaSession.Id) return;
+        var activeSession = GetActiveMediaSession();
+        if (activeSession == null || !string.Equals(activeSession.Id, mediaSession.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            if (IsSessionAllowed(mediaSession)
+                && mediaSession.ControlSession?.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing
+                && FlyoutStateMachine.Current.ActiveSession?.PlaybackState != MediaPlaybackState.Playing
+                && string.IsNullOrEmpty(FlyoutStateMachine.Current.PinnedSessionId))
+            {
+                SyncAndRefreshAllMediaUi();
+            }
+            return;
+        }
 
-        UpdateTaskbarPlaybackProgress(session);
+        UpdateTaskbarPlaybackProgress(activeSession);
 
-        if (_seekBarEnabled)
+        if (_seekBarEnabled && FlyoutStateMachine.Current.Phase == MediaFlyoutPhase.Visible)
         {
             Dispatcher.Invoke(() =>
             {
                 if (Visibility != Visibility.Visible || _isHiding || _isDragging) return;
 
                 _lastSelfUpdateTimestamp = DateTime.Now;
-                UpdateSeekbarCurrentDuration(session.ControlSession.GetTimelineProperties().Position);
-                HandlePlayBackState(session.ControlSession.GetPlaybackInfo().PlaybackStatus);
+                UpdateSeekbarCurrentDuration(activeSession.ControlSession.GetTimelineProperties().Position);
+                HandlePlayBackState(activeSession.ControlSession.GetPlaybackInfo().PlaybackStatus);
             });
         }
     }
 
+    private void MediaManager_OnFocusedSessionChanged(MediaSession mediaSession)
+    {
+#if DEBUG
+        Logger.Debug("Focused session changed: " + mediaSession?.Id);
+#endif
+        SyncAndRefreshAllMediaUi();
+    }
+
     private void MediaManager_OnAnySessionOpened(MediaSession mediaSession)
     {
-        UpdateTaskbar();
-        if (IsVisible)
-            RefreshSessionPicker();
+        SyncAndRefreshAllMediaUi();
     }
 
     private void MediaManager_OnAnySessionClosed(MediaSession mediaSession)
     {
 #if DEBUG
-        Logger.Debug("Session closed: " + (mediaSession.Id).ToString());
+        Logger.Debug("Session closed: " + mediaSession.Id);
 #endif
-        if (!string.IsNullOrEmpty(SettingsManager.Current.PinnedSessionId)
-            && string.Equals(SettingsManager.Current.PinnedSessionId, mediaSession.Id, StringComparison.OrdinalIgnoreCase))
-        {
-            SettingsManager.Current.PinnedSessionId = string.Empty;
-        }
-        UpdateTaskbar();
-        if (IsVisible)
-            RefreshFilteredMedia();
+        SyncAndRefreshAllMediaUi();
     }
 
-    private static IntPtr SetHook(LowLevelKeyboardProc proc) // set the keyboard hook
+    internal void ExtendMediaFlyoutStayAlive()
     {
-        using Process curProcess = Process.GetCurrentProcess();
-        using ProcessModule? curModule = curProcess.MainModule;
-        if (curModule == null)
-        {
-            Logger.Warn("Failed to set keyboard hook - SoundBar will now rely on WndProc only");
-            return IntPtr.Zero;
-        }
-        return SetWindowsHookEx(WH_KEYBOARD_LL, proc, GetModuleHandle(curModule.ModuleName), 0);
-    }
-
-    private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
-    {
-        if (nCode >= 0 && (wParam == WM_KEYDOWN || wParam == WM_KEYUP || wParam == WM_SYSKEYDOWN || wParam == WM_SYSKEYUP))
-        {
-            int vkCode = Marshal.ReadInt32(lParam);
-            bool isKeyDown = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
-            bool isKeyUp = wParam == WM_KEYUP || wParam == WM_SYSKEYUP;
-
-            if (vkCode == VK_V)
-            {
-                if (isKeyUp)
-                {
-                    _volumeShortcutKeyDown = false;
-                }
-                else if (isKeyDown && !_volumeShortcutKeyDown)
-                {
-                    _volumeShortcutKeyDown = true;
-
-                    if (SettingsManager.Current.VolumeFlyoutShortcutEnabled
-                        && (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0
-                        && (GetAsyncKeyState(VK_MENU) & 0x8000) != 0)
-                    {
-                        var activeSession = GetActiveMediaSession();
-                        if (activeSession == null) ShowVolumeFlyout();
-                        else ShowMediaFlyout(withVolume: true);
-                    }
-                }
-            }
-
-            // Don't check media/volume: WndProc() already handles media and volume keys, so it's redundant and can cause triggers even on rebound keys.
-        }
-        return CallNextHookEx(_hookId, nCode, wParam, lParam);
+        long durationMs = Math.Max(SettingsManager.Current.Duration, 250);
+        Volatile.Write(ref _mediaFlyoutHideDeadlineTick, Environment.TickCount64 + durationMs);
     }
 
     // show the media flyout with debounce
     private bool TryShowMediaFlyoutDebounced()
     {
+        // When already visible, simply extend its stay-alive deadline without re-running full show logic.
+        if (FlyoutStateMachine.Current.Phase == MediaFlyoutPhase.Visible && !_isHiding)
+        {
+            ExtendMediaFlyoutStayAlive();
+            return true;
+        }
+
         long currentTime = Environment.TickCount64;
         // debounce to prevent hangs with rapid key presses
-        if ((currentTime - _lastFlyoutTime) < 500) // 500ms debounce time
+        if ((currentTime - _lastFlyoutTime) < 250)
         {
             return false;
         }
@@ -984,8 +772,10 @@ public partial class MainWindow : MicaWindow
     /// </param>
     public async void ShowMediaFlyout(bool toggleMode = false, bool forceShow = false, bool withVolume = false)
     {
-        var state = SyncStateMachineFromMediaManager();
-        var activeSession = GetActiveMediaSession();
+        var (state, activeSession) = SyncMediaState();
+        RenderTaskbarFromState(state, activeSession);
+        SyncPanoTrackContext(activeSession);
+
         if (activeSession == null ||
             (!forceShow && !SettingsManager.Current.MediaFlyoutEnabled) ||
             FullscreenDetector.IsFullscreenApplicationRunning())
@@ -1000,36 +790,49 @@ public partial class MainWindow : MicaWindow
             if (showVolumeTogether)
                 volumeMixerWindow?.HideFlyout(); // start both close animations back to back
 
-            CloseAnimation(this);
             _isHiding = true;
             cts.Cancel();
-            await Task.Delay(getDuration());
-            if (_isHiding)
+            CloseAnimation(this, onCompleted: () =>
             {
-                Hide();
-                FlyoutStateMachine.OnHideAnimationCompleted();
-                if (_seekBarEnabled)
-                    HandlePlayBackState(GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused);
-            }
+                if (_isHiding)
+                {
+                    Hide();
+                    FlyoutStateMachine.OnHideAnimationCompleted();
+                    if (_seekBarEnabled)
+                        HandlePlayBackState(GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused);
+                }
+            });
             return;
         }
 
         ApplyFlyoutStateToUi(state, activeSession);
 
-        if (state.ShouldStartOpenAnimation || _isHiding)
+        bool startingOpen = state.ShouldStartOpenAnimation || _isHiding;
+        if (startingOpen)
         {
             _isHiding = false;
+            var openMode = WindowSlideAnimator.NormalizeMode(SettingsManager.Current.FlyoutAnimationMode);
+            if (IsLoaded)
+                WindowSlideAnimator.PrepareHiddenForOpen(this, openMode);
+
+            Visibility = Visibility.Visible;
+            ToggleBlur();
             OpenAnimation(this, reserveNativeVolumeOsdSpace: true);
+        }
+        else
+        {
+            Visibility = Visibility.Visible;
+            WindowHelper.SetTopmost(this);
         }
         cts.Cancel();
         cts = new CancellationTokenSource();
         var token = cts.Token;
-        Visibility = Visibility.Visible;
-        WindowHelper.SetTopmost(this);
+        SyncDeviceSwitchFlyoutPosition();
 
         if (showVolumeTogether)
             ShowVolumeFlyout(); // the media flyout is already on screen: both appear together
 
+        ExtendMediaFlyoutStayAlive();
         try
         {
             while (!token.IsCancellationRequested)
@@ -1043,30 +846,31 @@ public partial class MainWindow : MicaWindow
                     && volumeMixerWindow.IsVisible
                     && WindowHelper.IsMouseOverWindow(volumeMixerWindow); // sync with VolumeMixerWindow
 
-                if (!mouseOverMedia && !mouseOverVolume && !SettingsManager.Current.MediaFlyoutAlwaysDisplay)
+                if (mouseOverMedia || mouseOverVolume || SettingsManager.Current.MediaFlyoutAlwaysDisplay)
                 {
-                    await Task.Delay(SettingsManager.Current.Duration, token);
+                    ExtendMediaFlyoutStayAlive();
+                    continue;
+                }
 
-                    mouseOverMedia = WindowHelper.IsMouseOverWindow(this);
-                    mouseOverVolume = SettingsManager.Current.VolumeControlAboveMediaFlyout
-                        && SettingsManager.Current.VolumeControlEnabled
-                        && volumeMixerWindow != null
-                        && volumeMixerWindow.IsVisible
-                        && WindowHelper.IsMouseOverWindow(volumeMixerWindow);
+                long deadline = Volatile.Read(ref _mediaFlyoutHideDeadlineTick);
+                if (Environment.TickCount64 >= deadline)
+                {
+                    if (SettingsManager.Current.VolumeControlAboveMediaFlyout && volumeMixerWindow?.IsVisible == true)
+                        volumeMixerWindow.HideFlyout();
 
-                    if (!mouseOverMedia && !mouseOverVolume)
+                    FlyoutStateMachine.OnHideRequested();
+                    _isHiding = true;
+                    CloseAnimation(this, onCompleted: () =>
                     {
-                        FlyoutStateMachine.OnHideRequested();
-                        CloseAnimation(this);
-                        _isHiding = true;
-                        await Task.Delay(getDuration());
-                        if (_isHiding == false) return;
-                        Hide();
-                        FlyoutStateMachine.OnHideAnimationCompleted();
-                        if (_seekBarEnabled)
-                            HandlePlayBackState(GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused);
-                        break;
-                    }
+                        if (_isHiding)
+                        {
+                            Hide();
+                            FlyoutStateMachine.OnHideAnimationCompleted();
+                            if (_seekBarEnabled)
+                                HandlePlayBackState(GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused);
+                        }
+                    });
+                    break;
                 }
             }
         }
@@ -1102,7 +906,7 @@ public partial class MainWindow : MicaWindow
         Dispatcher.Invoke(() =>
         {
             UpdateMediaFlyoutCloseButtonVisibility();
-            this.EnableBackdrop(); // ensures the backdrop is enabled as sometimes it gets disabled
+            ToggleBlur();
 
             if (mediaSession == null)
             {
@@ -1209,32 +1013,57 @@ public partial class MainWindow : MicaWindow
 
             if (songInfo != null)
             {
-                SongTitle.Text = songInfo.Title;
-                SongArtist.Text = songInfo.Artist;
-                var image = BitmapHelper.GetThumbnail(songInfo.Thumbnail);
-                _songCover.Source = image;
+                string titleText = songInfo.Title ?? string.Empty;
+                string artistText = songInfo.Artist ?? string.Empty;
+                string trackKey = $"{mediaSession.Id}\0{titleText}\0{artistText}";
+                bool flyoutAlreadyVisible = Visibility == Visibility.Visible && !_isHiding;
+                bool trackChanged = !string.IsNullOrEmpty(_lastFlyoutTrackKey)
+                    && !string.Equals(_lastFlyoutTrackKey, trackKey, StringComparison.Ordinal);
+                _lastFlyoutTrackKey = trackKey;
+
+                int rawDuration = getDuration();
+                bool animateTransition = flyoutAlreadyVisible && rawDuration > 0;
+                int transitionMs = animateTransition ? Math.Clamp((int)Math.Round(rawDuration * 0.8), 160, 320) : 0;
+
+                SongTitle.Text = titleText;
+                SongArtist.Text = artistText;
+                var playbackStatus = mediaProperties?.PlaybackStatus
+                    ?? GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused;
+                var (liveImage, liveHash) = BitmapHelper.GetThumbnailWithHash(songInfo.Thumbnail);
+                var resolvedCover = _trackCoverCache.Resolve(
+                    mediaSession.Id,
+                    titleText,
+                    artistText,
+                    (MediaPlaybackState)playbackStatus,
+                    liveImage,
+                    liveHash);
+                UpdateCoverGraceTimer(resolvedCover.IsGraceFallback);
+                var image = resolvedCover.Cover;
+                if (resolvedCover.ThumbnailHash != 0)
+                    BitmapHelper.SetCurrentThumbnailHash(resolvedCover.ThumbnailHash);
+                _songCover.SetSource(image, animate: animateTransition, durationMs: transitionMs);
+
+                if (animateTransition && trackChanged)
+                    AnimateFlyoutTrackText(transitionMs);
 
                 // set tooltip
                 SongInfoStackPanel.ToolTip = string.Empty;
                 SongInfoStackPanel.ToolTip += !String.IsNullOrEmpty(songInfo.Title) ? songInfo.Title : string.Empty;
                 SongInfoStackPanel.ToolTip += !String.IsNullOrEmpty(songInfo.Artist) ? "\n\n" + songInfo.Artist : string.Empty;
 
-                // background blurred image
+                // background blurred image (pre-blurred & cached per cover instead of live software BlurEffect)
                 if (SettingsManager.Current.MediaFlyoutBackgroundBlur != 0)
                 {
-                    // make image 1:1 aspect ratio so gradient masks work for non-square images
-                    var croppedImage = BitmapHelper.CropToSquare(image);
-
                     switch (SettingsManager.Current.MediaFlyoutBackgroundBlur)
                     {
                         case 1:
-                            BackgroundImageStyle1.Source = croppedImage;
+                            BackgroundImageStyle1.Source = BitmapHelper.GetBlurredBackground(image, targetSize: 64, blurRadius: 6);
                             break;
                         case 2:
-                            BackgroundImageStyle2.Source = croppedImage;
+                            BackgroundImageStyle2.Source = BitmapHelper.GetBlurredBackground(image, targetSize: 48, blurRadius: 12);
                             break;
                         case 3:
-                            BackgroundImageStyle3.Source = croppedImage;
+                            BackgroundImageStyle3.Source = BitmapHelper.GetBlurredBackground(image, targetSize: 64, blurRadius: 6);
                             break;
                     }
                 }
@@ -1255,6 +1084,54 @@ public partial class MainWindow : MicaWindow
                 }
             }
         });
+    }
+
+    private void AnimateFlyoutTrackText(int msDuration)
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        AnimateFlyoutTextLine(SongTitle, msDuration, delayMs: 0, slideY: 6, targetOpacity: 1.0, ease);
+        AnimateFlyoutTextLine(SongArtist, msDuration, delayMs: 28, slideY: 6, targetOpacity: 0.5, ease);
+    }
+
+    private static void AnimateFlyoutTextLine(
+        UIElement target,
+        int msDuration,
+        int delayMs,
+        double slideY,
+        double targetOpacity,
+        IEasingFunction ease)
+    {
+        if (target.RenderTransform is not TranslateTransform translate || translate.IsFrozen)
+        {
+            translate = new TranslateTransform();
+            target.RenderTransform = translate;
+        }
+
+        var beginTime = TimeSpan.FromMilliseconds(delayMs);
+        var duration = new Duration(TimeSpan.FromMilliseconds(msDuration));
+
+        var opacityAnim = new DoubleAnimation
+        {
+            From = 0.0,
+            To = targetOpacity,
+            BeginTime = beginTime,
+            Duration = duration,
+            EasingFunction = ease,
+            FillBehavior = FillBehavior.Stop
+        };
+
+        var translateAnim = new DoubleAnimation
+        {
+            From = slideY,
+            To = 0.0,
+            BeginTime = beginTime,
+            Duration = duration,
+            EasingFunction = ease,
+            FillBehavior = FillBehavior.Stop
+        };
+
+        target.BeginAnimation(OpacityProperty, opacityAnim);
+        translate.BeginAnimation(TranslateTransform.YProperty, translateAnim);
     }
 
     private void UpdateUILayout() // update the layout based on the settings
@@ -1444,23 +1321,18 @@ public partial class MainWindow : MicaWindow
             mediaManager.OnAnyTimelinePropertyChanged -= MediaManager_OnAnyTimelinePropertyChanged;
             mediaManager.OnAnySessionOpened -= MediaManager_OnAnySessionOpened;
             mediaManager.OnAnySessionClosed -= MediaManager_OnAnySessionClosed;
+            mediaManager.OnFocusedSessionChanged -= MediaManager_OnFocusedSessionChanged;
 
             DisposeHeadsetControls();
             DisposeAudioSwitcher();
             DisposePanoIntegration();
 
             // dispose managed resources
+            DisposeCoverGraceTimer();
             _positionTimer?.Change(Timeout.Infinite, Timeout.Infinite);
             _positionTimer?.Dispose();
             cts?.Cancel();
             cts?.Dispose();
-
-            // unhook hooks
-            if (_hookId != IntPtr.Zero)
-            {
-                UnhookWindowsHookEx(_hookId);
-                _hookId = IntPtr.Zero;
-            }
 
             DeregisterShellHookWindow(new WindowInteropHelper(this).Handle);
 
@@ -1469,6 +1341,8 @@ public partial class MainWindow : MicaWindow
 
             if (volumeMixerWindow?.IsLoaded == true)
                 volumeMixerWindow.Close();
+
+            WindowSlideAnimator.ShutdownComposition();
 
             // restore native volume OSD
             VolumeMixerWindow.ShowVolumeOsd();
@@ -1606,7 +1480,10 @@ public partial class MainWindow : MicaWindow
         // Stop placement animations that were calculated for the previous work area.
         cts.Cancel();
         _isHiding = true;
+        WindowSlideAnimator.Cancel(this, clearClip: true, hideHost: true);
         Hide();
+        FlyoutStateMachine.OnHideRequested();
+        FlyoutStateMachine.OnHideAnimationCompleted();
 
         // Move the reusable main flyout to its current target monitor while hidden. This
         // makes WPF process the per-monitor DPI transition before the next animation.
@@ -1622,24 +1499,33 @@ public partial class MainWindow : MicaWindow
         // keep DPI, work-area, taskbar-parent, or UI Automation state from the old topology.
         if (volumeMixerWindow != null)
         {
+            DetachTrayAudioFromVolumeMixer();
             volumeMixerWindow.Close();
             volumeMixerWindow = new VolumeMixerWindow();
+            AttachTrayAudioToVolumeMixer();
+            RefreshTrayAudioIndicator(forceIconRedraw: true);
         }
 
         // Give Explorer time to finish rebuilding its taskbars before re-attaching the widget.
+        RefreshTrayWheelCaches(iconRecreated: false);
         _ = RecreateTaskbarWindowAfterDelayAsync();
     }
 
-    private async Task RecreateTaskbarWindowAfterDelayAsync()
+    private int _explorerRecoveryVersion;
+
+    private async Task RecreateTaskbarWindowAfterDelayAsync(int delayMs = 2500)
     {
         int version = ++_taskbarRecreateVersion;
         try
         {
-            await Task.Delay(2500);
-            while (ExplorerRestarting)
+            if (delayMs > 0)
+                await Task.Delay(delayMs);
+
+            var waitSw = Stopwatch.StartNew();
+            while (ExplorerRestarting && waitSw.ElapsedMilliseconds < 65000)
                 await Task.Delay(250);
 
-            // a newer display change owns the recreation
+            // a newer display change or Explorer recovery owns the recreation
             if (_isCleaningUp || version != _taskbarRecreateVersion)
                 return;
 
@@ -1693,14 +1579,18 @@ public partial class MainWindow : MicaWindow
 
             bool isKeyCommand = device == FAPPCOMMAND_KEY;
             bool isHeadsetCommand = device == FAPPCOMMAND_OEM;
+            bool isMouseCommand = device == FAPPCOMMAND_MOUSE;
 
-            if (!isKeyCommand && !isHeadsetCommand)
+            if (!isKeyCommand && !isHeadsetCommand && !isMouseCommand)
                 return 0;
 
             bool result = false;
 
             if (isMediaCommand || isVolumeCommand)
             {
+                if (isVolumeCommand)
+                    _externalVolumeMonitor?.NotifyAppCommandVolumeActivity();
+
                 if (isMediaCommand || (!SettingsManager.Current.MediaFlyoutVolumeKeysExcluded && isVolumeCommand))
                     result = TryShowMediaFlyoutDebounced();
 
@@ -1719,6 +1609,7 @@ public partial class MainWindow : MicaWindow
             Logger.Warn("Explorer restart detected (TaskbarCreated)");
 
             ExplorerRestarting = true;
+            int recoveryVersion = ++_explorerRecoveryVersion;
 
             // Defer recovery, do NOT touch tray/taskbar immediately
             Dispatcher.BeginInvoke(async () =>
@@ -1728,19 +1619,26 @@ public partial class MainWindow : MicaWindow
                     // Wait for Explorer to actually stabilize
                     if (await WaitForExplorerReadyAsync())
                     {
+                        if (_isCleaningUp || recoveryVersion != _explorerRecoveryVersion)
+                            return;
+
                         ExplorerRestarting = false;
                         Logger.Info("Explorer stabilized, resuming taskbar integration");
 
-                        // Now it is safe to recreate tray icon
+                        // Now it is safe to recreate tray icon and taskbar widget
                         RecreateTrayIconSafely();
+                        _ = RecreateTaskbarWindowAfterDelayAsync(delayMs: 500);
                     }
-                    else
+                    else if (recoveryVersion == _explorerRecoveryVersion)
                     {
-                        Logger.Warn("Explorer did not stabilize within timeout; keeping integration disabled");
+                        ExplorerRestarting = false;
+                        Logger.Warn("Explorer did not stabilize within timeout; resuming integration on next event");
                     }
                 }
                 catch (Exception ex)
                 {
+                    if (recoveryVersion == _explorerRecoveryVersion)
+                        ExplorerRestarting = false;
                     Logger.Error(ex, "Explorer recovery failed");
                 }
             }, DispatcherPriority.Background);
@@ -1839,6 +1737,8 @@ public partial class MainWindow : MicaWindow
             {
                 nIcon.Visibility = Visibility.Visible;
                 nIcon.Register();
+                RefreshTrayAudioIndicator(forceIconRedraw: true);
+                RefreshTrayWheelCaches(iconRecreated: true);
             }
         }
         catch (Exception ex)
@@ -1898,6 +1798,7 @@ public partial class MainWindow : MicaWindow
             }
 
             taskbarWindow = new();
+            ResetTaskbarRenderCache();
             UpdateTaskbar();
 
             Logger.Info("Taskbar Widget window recreated successfully");
@@ -1942,9 +1843,29 @@ public partial class MainWindow : MicaWindow
         WindowBlurHelper.ApplyUnifiedFlyoutStyle(this, SettingsManager.Current.MediaFlyoutAcrylicWindowEnabled);
     }
 
+    internal Rect? GetVisibleMediaFlyoutRect()
+    {
+        if (!IsVisible || _isHiding || WindowSlideAnimator.IsClosing(this))
+            return null;
+
+        if (WindowSlideAnimator.GetTargetRectDips(this) is { } targetRect)
+            return targetRect;
+
+        if (Opacity <= 0.05 || ActualWidth <= 0 || ActualHeight <= 0)
+            return null;
+
+        return new Rect(Left, Top, Width, Height);
+    }
+
     internal Rect? GetVisibleVolumeFlyoutRect()
     {
-        if (volumeMixerWindow == null || !volumeMixerWindow.IsVisible || volumeMixerWindow.Opacity <= 0.05)
+        if (volumeMixerWindow == null || !volumeMixerWindow.IsVisible || WindowSlideAnimator.IsClosing(volumeMixerWindow))
+            return null;
+
+        if (WindowSlideAnimator.GetTargetRectDips(volumeMixerWindow) is { } targetRect)
+            return targetRect;
+
+        if (volumeMixerWindow.Opacity <= 0.05)
             return null;
 
         double h = volumeMixerWindow.ActualHeight > 0 ? volumeMixerWindow.ActualHeight : volumeMixerWindow.Height;
@@ -1952,9 +1873,26 @@ public partial class MainWindow : MicaWindow
         return new Rect(volumeMixerWindow.Left, volumeMixerWindow.Top, w, h);
     }
 
+    internal Rect? GetVisibleDeviceSwitchFlyoutRect()
+    {
+        if (_deviceSwitchWindow == null || !_deviceSwitchWindow.IsVisible || WindowSlideAnimator.IsClosing(_deviceSwitchWindow))
+            return null;
+
+        if (WindowSlideAnimator.GetTargetRectDips(_deviceSwitchWindow) is { } targetRect)
+            return targetRect;
+
+        if (_deviceSwitchWindow.Opacity <= 0.05)
+            return null;
+
+        double h = _deviceSwitchWindow.ActualHeight > 0 ? _deviceSwitchWindow.ActualHeight : _deviceSwitchWindow.Height;
+        double w = _deviceSwitchWindow.ActualWidth > 0 ? _deviceSwitchWindow.ActualWidth : _deviceSwitchWindow.Width;
+        return new Rect(_deviceSwitchWindow.Left, _deviceSwitchWindow.Top, w, h);
+    }
+
     internal void SyncDeviceSwitchFlyoutPosition()
     {
         _deviceSwitchWindow?.SyncPositionWithStack();
+        _secondaryVolumeWindow?.SyncPositionWithStack();
     }
 
     private void MediaFlyoutCloseButton_Click(object sender, RoutedEventArgs e)

@@ -23,6 +23,9 @@ public partial class HomePage : Page
         VersionTextBlock.Text = $"v{ChangelogService.CurrentVersion}";
     }
 
+    private void Appearance_Click(object sender, RoutedEventArgs e) =>
+        SettingsWindow.NavigateToPage(typeof(AppearancePage));
+
     private void MediaFlyout_Click(object sender, RoutedEventArgs e) =>
         SettingsWindow.NavigateToPage(typeof(MediaFlyoutPage));
 
@@ -37,6 +40,9 @@ public partial class HomePage : Page
 
     private void Pano_Click(object sender, RoutedEventArgs e) =>
         SettingsWindow.NavigateToPage(typeof(PanoPage));
+
+    private void AppFiltering_Click(object sender, RoutedEventArgs e) =>
+        SettingsWindow.NavigateToPage(typeof(AppFilteringPage));
 
     private void System_Click(object sender, RoutedEventArgs e) =>
         SettingsWindow.NavigateToPage(typeof(SystemPage));

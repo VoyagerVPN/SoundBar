@@ -3,6 +3,7 @@
 
 using FluentFlyout.Classes.AudioSwitcher;
 using FluentFlyout.Classes.Settings;
+using FluentFlyoutWPF.Classes;
 using FluentFlyoutWPF.Windows;
 using System.Windows;
 using System.Windows.Controls;
@@ -23,9 +24,15 @@ public partial class MainWindow
         IntPtr hwnd = new WindowInteropHelper(this).Handle;
         _hotkeyManager.Attach(hwnd);
         ReapplyAudioSwitchHotkeys();
+        ReapplyVolumeFlyoutHotkey();
 
         if (TrayContextMenu != null)
             TrayContextMenu.Opened += TrayContextMenu_Opened;
+    }
+
+    internal bool ReapplyVolumeFlyoutHotkey()
+    {
+        return _hotkeyManager.ApplyVolumeFlyoutHotkey(SettingsManager.Current.VolumeFlyoutShortcutEnabled);
     }
 
     internal (bool PlaybackOk, bool RecordingOk) ReapplyAudioSwitchHotkeys()
@@ -50,6 +57,17 @@ public partial class MainWindow
             return true;
         }
 
+        if (hotkeyId == GlobalHotkeyManager.VolumeFlyoutHotkeyId)
+        {
+            if (SettingsManager.Current.VolumeFlyoutShortcutEnabled)
+            {
+                var activeSession = GetActiveMediaSession();
+                if (activeSession == null) ShowVolumeFlyout();
+                else ShowMediaFlyout(withVolume: true);
+            }
+            return true;
+        }
+
         return false;
     }
 
@@ -57,6 +75,14 @@ public partial class MainWindow
     {
         Dispatcher.InvokeAsync(() =>
         {
+            if (e.Kind == AudioDeviceKind.Playback)
+            {
+                AudioDeviceMonitor.Instance.NotifyDefaultRenderDeviceChanged(e.Device.Id);
+                volumeMixerWindow?.ViewModel.SyncDefaultDevice(e.Device.Id);
+                _secondaryVolumeWindow?.HideIfDevice(e.Device.Id);
+                RefreshTrayAudioIndicator();
+            }
+
             _deviceSwitchWindow ??= new DeviceSwitchWindow();
             _deviceSwitchWindow.ShowDevice(e.Device);
         });

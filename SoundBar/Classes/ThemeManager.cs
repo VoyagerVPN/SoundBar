@@ -3,9 +3,6 @@
 
 using FluentFlyout.Classes.Settings;
 using FluentFlyoutWPF;
-using MicaWPF.Core.Enums;
-using MicaWPF.Core.Helpers;
-using MicaWPF.Core.Services;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using Wpf.Ui.Appearance;
@@ -39,12 +36,13 @@ internal static class ThemeManager
         SettingsManager.Current.AppTheme = theme;
         SettingsManager.SaveSettings();
 
-        if (SettingsManager.Current.MediaFlyoutAcrylicWindowEnabled) { WindowBlurHelper.EnableBlur(Application.Current.MainWindow); }
+        WindowBlurHelper.RefreshStyleForAllWindows();
+        FluentFlyout.Classes.Utils.BitmapHelper.GetDominantColors(1);
         UpdateTaskbarWidget();
     }
 
     /// <summary>
-    /// Applies the specified theme. See also <see href="https://github.com/Simnico99/MicaWPF/wiki/Change-Theme-or-Accent-color"/>.
+    /// Applies the specified theme.
     /// </summary>
     /// <param name="theme">The theme to apply. 1 for Light, 2 for Dark, 0 or any other value for System Default.</param>
     private static void ApplyTheme(int theme)
@@ -54,22 +52,19 @@ internal static class ThemeManager
             case 1:
                 UnWatchThemeChanges();
                 ApplicationThemeManager.Apply(ApplicationTheme.Light);
-                MicaWPFServiceUtility.ThemeService.ChangeTheme(WindowsTheme.Light);
                 break;
             case 2:
                 UnWatchThemeChanges();
                 ApplicationThemeManager.Apply(ApplicationTheme.Dark);
-                MicaWPFServiceUtility.ThemeService.ChangeTheme(WindowsTheme.Dark);
                 break;
             default:
                 WatchThemeChanges();
                 ApplicationThemeManager.ApplySystemTheme();
-                MicaWPFServiceUtility.ThemeService.ChangeTheme(/*WindowsTheme.Auto*/);
                 break;
         }
 
-        // refresh accent color to its counterpart after theme changes
-        MicaWPFServiceUtility.AccentColorService.RefreshAccentsColors();
+        // Refresh system accent brushes in WPF-UI after theme change
+        ApplicationAccentColorManager.ApplySystemAccent();
     }
 
     /// <summary>

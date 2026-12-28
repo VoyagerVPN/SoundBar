@@ -50,23 +50,29 @@
 		<ui:NavigationView x:Name="RootNavigation"
                            Grid.Row="1"
                            PaneDisplayMode="Left"
-                           TransitionDuration="300"
-                           IsPaneToggleVisible="true"
+                           TransitionDuration="200"
+                           IsPaneToggleVisible="True"
+                           IsPaneOpen="True"
                            Margin="0, 0, 0, 0"
 						   FrameMargin="0, 0, 0, 0"
-                           OpenPaneLength="250"
-                           IsTopSeparatorVisible="false"
-                           IsFooterSeparatorVisible="false">
+                           OpenPaneLength="240"
+                           IsTopSeparatorVisible="False"
+                           IsFooterSeparatorVisible="True">
 
 			<ui:NavigationView.MenuItems>
 				<ui:NavigationViewItem Content="{DynamicResource HomeTitle}" Icon="{ui:SymbolIcon Home24}" TargetPageType="{x:Type pages:HomePage}" />
+				<ui:NavigationViewItem Content="{DynamicResource AppearanceNavTitle}" Icon="{ui:SymbolIcon Color24}" TargetPageType="{x:Type pages:AppearancePage}" />
 				<ui:NavigationViewItem Content="{DynamicResource MediaFlyoutTitle}" Icon="{ui:SymbolIcon VideoPlayPause24}" TargetPageType="{x:Type pages:MediaFlyoutPage}" />
 				<ui:NavigationViewItem Content="{DynamicResource VolumeFlyoutTitle}" Icon="{ui:SymbolIcon Speaker224}" TargetPageType="{x:Type pages:VolumeMixerPage}" />
 				<ui:NavigationViewItem Content="{DynamicResource AudioSwitch_PageTitle}" Icon="{ui:SymbolIcon Headphones24}" TargetPageType="{x:Type pages:AudioDevicesPage}" />
 				<ui:NavigationViewItem Content="{DynamicResource TaskbarWidgetCustomizationTitle}" Icon="{ui:SymbolIcon TextboxAlignBottom24}" TargetPageType="{x:Type pages:TaskbarWidgetPage}" />
 				<ui:NavigationViewItem Content="{DynamicResource PanoIntegrationTitle}" Icon="{ui:SymbolIcon MusicNote224}" TargetPageType="{x:Type pages:PanoPage}" />
-				<ui:NavigationViewItem Content="{DynamicResource SystemSettingsTitle}" Icon="{ui:SymbolIcon Settings24}" TargetPageType="{x:Type pages:SystemPage}" />
+				<ui:NavigationViewItem Content="{DynamicResource AppFilteringTitle}" Icon="{ui:SymbolIcon Filter24}" TargetPageType="{x:Type pages:AppFilteringPage}" />
 			</ui:NavigationView.MenuItems>
+
+			<ui:NavigationView.FooterMenuItems>
+				<ui:NavigationViewItem Content="{DynamicResource SystemAndTrayTitle}" Icon="{ui:SymbolIcon Settings24}" TargetPageType="{x:Type pages:SystemPage}" />
+			</ui:NavigationView.FooterMenuItems>
 		</ui:NavigationView>
 	</Grid>
 </ui:FluentWindow>

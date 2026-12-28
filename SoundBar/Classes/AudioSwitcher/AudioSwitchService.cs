@@ -37,48 +37,51 @@ internal sealed class AudioSwitchService
 
         try
         {
-            using var enumerator = new MMDeviceEnumerator();
-            string? defaultId = null;
-            try
+            AudioComThreading.RunOnMta(() =>
             {
-                using var defaultDevice = enumerator.GetDefaultAudioEndpoint(flow, Role.Multimedia);
-                defaultId = defaultDevice?.ID;
-            }
-            catch
-            {
-                // No default device currently available for this flow.
-            }
-
-            foreach (var device in enumerator.EnumerateAudioEndPoints(flow, DeviceState.Active | DeviceState.Unplugged))
-            {
-                using (device)
+                using var enumerator = new MMDeviceEnumerator();
+                string? defaultId = null;
+                try
                 {
-                    string id = device.ID;
-                    if (!seenIds.Add(id))
-                        continue;
-
-                    string systemName = SafeFriendlyName(device);
-                    bool isConnected = device.State == DeviceState.Active;
-                    bool isDefault = isConnected && string.Equals(id, defaultId, StringComparison.OrdinalIgnoreCase);
-                    string customName = aliasesById.TryGetValue(id, out var alias) ? alias.Alias : string.Empty;
-                    AudioEndpointType endpointType = kind == AudioDeviceKind.Recording
-                        ? AudioEndpointType.Other
-                        : (alias?.IconOverride ?? DetectEndpointType(device));
-
-                    if (alias != null && !string.Equals(alias.LastKnownSystemName, systemName, StringComparison.Ordinal))
-                        alias.LastKnownSystemName = systemName;
-
-                    entries.Add(new AudioDeviceEntry(
-                        Id: id,
-                        SystemName: systemName,
-                        CustomName: customName,
-                        Kind: kind,
-                        IsConnected: isConnected,
-                        IsSelected: selectedSet.Contains(id),
-                        IsDefault: isDefault,
-                        EndpointType: endpointType));
+                    using var defaultDevice = enumerator.GetDefaultAudioEndpoint(flow, Role.Multimedia);
+                    defaultId = defaultDevice?.ID;
                 }
-            }
+                catch
+                {
+                    // No default device currently available for this flow.
+                }
+
+                foreach (var device in enumerator.EnumerateAudioEndPoints(flow, DeviceState.Active | DeviceState.Unplugged))
+                {
+                    using (device)
+                    {
+                        string id = device.ID;
+                        if (!seenIds.Add(id))
+                            continue;
+
+                        string systemName = SafeFriendlyName(device);
+                        bool isConnected = device.State == DeviceState.Active;
+                        bool isDefault = isConnected && string.Equals(id, defaultId, StringComparison.OrdinalIgnoreCase);
+                        string customName = aliasesById.TryGetValue(id, out var alias) ? alias.Alias : string.Empty;
+                        AudioEndpointType endpointType = kind == AudioDeviceKind.Recording
+                            ? AudioEndpointType.Other
+                            : (alias?.IconOverride ?? DetectEndpointType(device));
+
+                        if (alias != null && !string.Equals(alias.LastKnownSystemName, systemName, StringComparison.Ordinal))
+                            alias.LastKnownSystemName = systemName;
+
+                        entries.Add(new AudioDeviceEntry(
+                            Id: id,
+                            SystemName: systemName,
+                            CustomName: customName,
+                            Kind: kind,
+                            IsConnected: isConnected,
+                            IsSelected: selectedSet.Contains(id),
+                            IsDefault: isDefault,
+                            EndpointType: endpointType));
+                    }
+                }
+            });
         }
         catch (Exception ex)
         {

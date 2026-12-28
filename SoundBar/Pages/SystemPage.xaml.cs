@@ -3,10 +3,8 @@
 
 using FluentFlyout.Classes.Settings;
 using FluentFlyoutWPF.Classes.Utils;
-using Microsoft.Win32;
 using NLog;
 using System.Diagnostics;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using MessageBox = Wpf.Ui.Controls.MessageBox;
@@ -16,11 +14,11 @@ namespace FluentFlyoutWPF.Pages;
 public partial class SystemPage : Page
 {
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
+
     public SystemPage()
     {
         InitializeComponent();
         DataContext = SettingsManager.Current;
-        UpdateMonitorList();
     }
 
     private void StartupSwitch_Click(object sender, RoutedEventArgs e)
@@ -32,29 +30,7 @@ public partial class SystemPage : Page
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
-            if (key == null) return;
-            const string appName = "SoundBar";
-            var executablePath = Environment.ProcessPath;
-
-            if (enable)
-            {
-                if (File.Exists(executablePath))
-                {
-                    key.SetValue(appName, executablePath);
-                }
-                else
-                {
-                    throw new FileNotFoundException("Application executable not found");
-                }
-            }
-            else
-            {
-                if (key.GetValue(appName) != null)
-                {
-                    key.DeleteValue(appName, false);
-                }
-            }
+            StartupRegistration.Apply(enable);
         }
         catch (Exception ex)
         {
@@ -91,16 +67,7 @@ public partial class SystemPage : Page
         }
     }
 
-    private void UpdateMonitorList()
-    {
-        MonitorUtil.UpdateMonitorList(
-            FlyoutSelectedMonitorComboBox,
-            () => SettingsManager.Current.FlyoutSelectedMonitor,
-            value => SettingsManager.Current.FlyoutSelectedMonitor = value);
-    }
-
-
-    private async void ExportButton_Click(object sender, System.Windows.RoutedEventArgs e)
+    private async void ExportButton_Click(object sender, RoutedEventArgs e)
     {
         var saveFileDialog = new Microsoft.Win32.SaveFileDialog
         {
@@ -115,7 +82,7 @@ public partial class SystemPage : Page
             {
                 SettingsManager.SaveSettings(saveFileDialog.FileName);
 
-                Wpf.Ui.Controls.MessageBox messageBox = new()
+                MessageBox messageBox = new()
                 {
                     Title = Application.Current.FindResource("ExportSuccessful").ToString(),
                     Content = Application.Current.FindResource("SettingsExportedSuccessfully").ToString(),
@@ -128,7 +95,7 @@ public partial class SystemPage : Page
             {
                 Logger.Error(ex, "Error exporting settings");
 
-                Wpf.Ui.Controls.MessageBox messageBox = new()
+                MessageBox messageBox = new()
                 {
                     Title = Application.Current.FindResource("ExportFailed").ToString(),
                     Content = Application.Current.FindResource("FailedToExportSettings").ToString(),
@@ -140,7 +107,7 @@ public partial class SystemPage : Page
         }
     }
 
-    private async void ImportButton_Click(object sender, System.Windows.RoutedEventArgs e)
+    private async void ImportButton_Click(object sender, RoutedEventArgs e)
     {
         var openFileDialog = new Microsoft.Win32.OpenFileDialog
         {
@@ -150,7 +117,7 @@ public partial class SystemPage : Page
 
         if (openFileDialog.ShowDialog() == true)
         {
-            Wpf.Ui.Controls.MessageBox confirmBox = new()
+            MessageBox confirmBox = new()
             {
                 Title = Application.Current.FindResource("ImportSettings").ToString(),
                 Content = Application.Current.FindResource("ImportSettingsWarning").ToString(),
@@ -167,7 +134,7 @@ public partial class SystemPage : Page
                     SettingsManager.RestoreSettings(openFileDialog.FileName);
                     SettingsManager.SaveSettings();
 
-                    Wpf.Ui.Controls.MessageBox messageBox = new()
+                    MessageBox messageBox = new()
                     {
                         Title = Application.Current.FindResource("ImportSuccessful").ToString(),
                         Content = Application.Current.FindResource("SettingsImportedSuccessfully").ToString(),
@@ -176,7 +143,6 @@ public partial class SystemPage : Page
 
                     _ = messageBox.ShowDialogAsync();
 
-                    // Restart the application
                     string? processPath = Environment.ProcessPath;
                     Application.Current.Shutdown();
                     if (!string.IsNullOrEmpty(processPath))
@@ -186,7 +152,7 @@ public partial class SystemPage : Page
                 {
                     Logger.Error(ex, "Error importing settings");
 
-                    Wpf.Ui.Controls.MessageBox messageBox = new()
+                    MessageBox messageBox = new()
                     {
                         Title = Application.Current.FindResource("ImportFailed").ToString(),
                         Content = Application.Current.FindResource("FailedToImportSettings").ToString(),
@@ -197,15 +163,5 @@ public partial class SystemPage : Page
                 }
             }
         }
-    }
-
-    private void AppFiltering_Click(object sender, System.Windows.RoutedEventArgs e)
-    {
-        SettingsWindow.NavigateToPage(typeof(AppFilteringPage));
-    }
-
-    private void Advanced_Click(object sender, System.Windows.RoutedEventArgs e)
-    {
-        SettingsWindow.NavigateToPage(typeof(AdvancedPage));
     }
 }

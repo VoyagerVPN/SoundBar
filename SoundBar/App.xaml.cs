@@ -51,7 +51,7 @@ public partial class App : Application
     {
         try
         {
-            WindowBlurHelper.AdjustBlurOpacityForAllWindows(SettingsManager.Current.AcrylicBlurOpacity);
+            WindowBlurHelper.RefreshStyleForAllWindows();
         }
         catch (Exception ex)
         {

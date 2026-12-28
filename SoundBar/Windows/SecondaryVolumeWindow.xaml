@@ -1,0 +1,64 @@
+<Window x:Class="FluentFlyoutWPF.Windows.SecondaryVolumeWindow"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      mc:Ignorable="d"
+      Title="SecondaryVolumeWindow"
+      Height="50" Width="334"
+      ResizeMode="NoResize" Topmost="True"
+      WindowStyle="None"
+      ShowInTaskbar="False"
+      ShowActivated="False"
+      Background="Transparent"
+      Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+      TextOptions.TextRenderingMode="ClearType"
+      TextOptions.TextFormattingMode="Ideal"
+      Visibility="Collapsed">
+
+    <Grid Margin="8,8,12,8">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <ui:Button x:Name="MuteButton"
+                   Grid.Column="0"
+                   Appearance="Transparent"
+                   BorderBrush="Transparent"
+                   VerticalAlignment="Center"
+                   Padding="7"
+                   Margin="0,0,4,0"
+                   Focusable="False"
+                   ToolTipService.InitialShowDelay="200"
+                   ToolTipService.Placement="Right"
+                   Click="MuteButton_Click">
+            <Image x:Name="DeviceIconImage"
+                   Width="18" Height="18"
+                   SnapsToDevicePixels="True"
+                   UseLayoutRounding="True"
+                   RenderOptions.BitmapScalingMode="HighQuality" />
+        </ui:Button>
+
+        <Slider x:Name="VolumeSlider"
+                Grid.Column="1"
+                Minimum="0" Maximum="1"
+                TickFrequency="0.01"
+                IsMoveToPointEnabled="True"
+                VerticalAlignment="Center"
+                Opacity="0.85"
+                ValueChanged="VolumeSlider_ValueChanged" />
+
+        <TextBlock x:Name="VolumePercentText"
+                   Grid.Column="2"
+                   Text="0"
+                   FontSize="14"
+                   Opacity="0.88"
+                   VerticalAlignment="Center"
+                   Margin="8,-2,4,0"
+                   Width="24"
+                   TextAlignment="Center" />
+    </Grid>
+</Window>

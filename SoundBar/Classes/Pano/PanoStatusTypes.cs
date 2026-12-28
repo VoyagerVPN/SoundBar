@@ -120,6 +120,12 @@ internal interface IPanoProcessGateway
     void Start(string executablePath);
 }
 
+internal interface IPanoProcessLifecycle : IDisposable
+{
+    event EventHandler? ProcessExited;
+    void ResetNotRunningBackoff();
+}
+
 internal interface IPanoLogReader
 {
     PanoLogReadResult ReadNewEvents();

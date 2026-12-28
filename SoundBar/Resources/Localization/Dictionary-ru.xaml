@@ -31,7 +31,7 @@
     <system:String x:Key="BackgroundBlurOption3" xml:space="preserve"> Стиль 2 (Восходящее свечение)</system:String>
     <system:String x:Key="BackgroundBlurOption4" xml:space="preserve"> Стиль 3 (Размытие)</system:String>
     <system:String x:Key="AcrylicWindowTitle">Эффект акрила для всплывающих окон</system:String>
-    <system:String x:Key="AcrylicWindowDescription">Применяет к всплывающему плееру эффект прозрачного акрилового размытия</system:String>
+    <system:String x:Key="AcrylicWindowDescription">Применяет ко всем всплывающим окнам эффект прозрачного акрилового размытия</system:String>
     <system:String x:Key="CompactLayoutDescription" xml:space="preserve">Более простой и менее навязчивый макет
 скрывает кнопки повтора, случайного порядка и название плеера</system:String>
     <system:String x:Key="FlyoutPositionTitle">Расположение всплывающего плеера</system:String>
@@ -73,6 +73,11 @@
     <system:String x:Key="AnimationSettingsDescription">Настройте анимации по своему вкусу</system:String>
     <system:String x:Key="AnimationDurationScaleDescription">Ускорение или замедление анимации всплывающего элемента (по умолчанию: 1x)</system:String>
     <system:String x:Key="AnimationEasingStyleTitle">Стиль сглаживания анимации</system:String>
+    <system:String x:Key="AnimationModeTitle">Способ анимации флайаутов</system:String>
+    <system:String x:Key="AnimationModeDescription">Выберите, как флайауты появляются и скрываются на экране</system:String>
+    <system:String x:Key="AnimationModeNone">Без анимации</system:String>
+    <system:String x:Key="AnimationModeEdgeSlide">Выезд из-за края экрана</system:String>
+    <system:String x:Key="AnimationModeClassicFade">Фейд (стандартная)</system:String>
     <system:String x:Key="AnimationEasingStyleDescription">(по умолчанию: Квадратичное)</system:String>
     <system:String x:Key="EasingQuadratic" xml:space="preserve"> Квадратичное</system:String>
     <system:String x:Key="EasingCubic" xml:space="preserve"> Кубическое</system:String>
@@ -238,6 +243,7 @@
     <system:String x:Key="AudioSwitch_ActiveBadge">Активно</system:String>
     <system:String x:Key="AudioSwitch_SwitchNow">Выбрать</system:String>
     <system:String x:Key="AudioSwitch_PlaybackFlyoutTitle">Устройство воспроизведения</system:String>
+    <system:String x:Key="SecondaryVolume_InactiveBadge">Не основное</system:String>
     <system:String x:Key="AudioSwitch_RecordingFlyoutTitle">Устройство звукозаписи</system:String>
     <system:String x:Key="PanoIntegrationTitle">Pano Scrobbler</system:String>
     <system:String x:Key="PanoIntegrationHeader">Интеграция с Pano Scrobbler</system:String>
@@ -270,4 +276,22 @@
     <system:String x:Key="PanoStatusRecentOutOfMemory">Pano недавно остановился из-за нехватки памяти</system:String>
     <system:String x:Key="PanoLaunchFailed">Не удалось запустить Pano Scrobbler</system:String>
     <system:String x:Key="PanoLaunchErrorTitle">Pano Scrobbler</system:String>
+    <system:String x:Key="AppearanceNavTitle">Внешний вид</system:String>
+    <system:String x:Key="AppearancePageTitle">Внешний вид и анимации</system:String>
+    <system:String x:Key="AppearancePageDescription">Тема оформления, акриловое размытие, анимации и монитор отображения всплывающих окон.</system:String>
+    <system:String x:Key="AppearanceHomeSubtitle">Тема, акрил и анимации</system:String>
+    <system:String x:Key="AppearanceThemeSectionTitle">Тема и цвета</system:String>
+    <system:String x:Key="AppearanceFlyoutsSectionTitle">Флайауты и акрил</system:String>
+    <system:String x:Key="LayoutSectionTitle">Макет и расположение</system:String>
+    <system:String x:Key="ControlsContentSectionTitle">Внешний вид и элементы</system:String>
+    <system:String x:Key="BehaviorSectionTitle">Поведение</system:String>
+    <system:String x:Key="PlacementSectionTitle">Расположение и отступы</system:String>
+    <system:String x:Key="CompatibilitySectionTitle">Совместимость</system:String>
+    <system:String x:Key="GeneralSectionTitle">Основные</system:String>
+    <system:String x:Key="SystemAndTrayTitle">Система и трей</system:String>
+    <system:String x:Key="TaskbarWidgetSeekbarModeTitle">Отображение прогресса</system:String>
+    <system:String x:Key="TaskbarWidgetSeekbarModeDescription">Выберите, где показывать прогресс воспроизведения на виджете</system:String>
+    <system:String x:Key="TaskbarWidgetSeekbarModeNone">Нет</system:String>
+    <system:String x:Key="TaskbarWidgetSeekbarModeBottomLine">Полоса снизу</system:String>
+    <system:String x:Key="TaskbarWidgetSeekbarModeCoverProgress">Вокруг обложки</system:String>
 </ResourceDictionary>

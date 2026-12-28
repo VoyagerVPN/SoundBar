@@ -80,7 +80,13 @@ public partial class TaskbarWidgetControl : UserControl
     public TaskbarWidgetControl()
     {
         InitializeComponent();
-        _songCover = new FantCover(SongImageBorder, SongImage, _scale);
+        _songCover = new FantCover(
+            SongImageBorder,
+            SongImage,
+            _scale,
+            previousOverlay: SongImagePreviousOverlay,
+            previousBrush: SongImagePrevious,
+            scaleTarget: AlbumArtBorder);
         _titleMarquee = new TextMarquee(SongTitle, SongTitleContainer);
         _artistMarquee = new TextMarquee(SongArtist, SongArtistContainer);
 
@@ -699,15 +705,11 @@ public partial class TaskbarWidgetControl : UserControl
         {
             string newTitle = !string.IsNullOrEmpty(title) ? title : "-";
             string newArtist = artist ?? string.Empty;
+            bool hadPreviousTrack = !string.IsNullOrEmpty(_actualTitle);
+            bool trackChanged = _actualTitle != newTitle || _actualArtist != newArtist;
 
-            if (_actualTitle != newTitle || _actualArtist != newArtist)
+            if (trackChanged)
             {
-                // changed info
-                if (SettingsManager.Current.TaskbarWidgetAnimated)
-                {
-                    AnimateEntrance();
-                }
-
                 _actualTitle = newTitle;
                 _actualArtist = newArtist;
 
@@ -715,6 +717,11 @@ public partial class TaskbarWidgetControl : UserControl
                 _timelineDuration = TimeSpan.Zero;
                 SongTitle.Text = _actualTitle;
                 SongArtist.Text = _actualArtist;
+
+                if (hadPreviousTrack && SettingsManager.Current.TaskbarWidgetAnimated)
+                {
+                    AnimateEntrance();
+                }
             }
 
             // Update tooltip with song info and the active app volume
@@ -732,9 +739,13 @@ public partial class TaskbarWidgetControl : UserControl
             // change color of icon
             SolidColorBrush brush = BitmapHelper.SavedDominantColors.Count > 0 ?
                 BitmapHelper.SavedDominantColors.Last()
-                : (SolidColorBrush)Application.Current.TryFindResource("MicaWPF.Brushes.SystemAccentColorTertiary");
+                : Application.Current.TryFindResource("AccentFillColorDefaultBrush") as SolidColorBrush
+                    ?? new SolidColorBrush(Color.FromRgb(0x60, 0xCD, 0xFF));
             SongImagePlaceholder.Foreground = brush;
             UpdateCoverProgressColor();
+
+            bool animateCover = SettingsManager.Current.TaskbarWidgetAnimated && MainWindow.getDuration() > 0;
+            int coverTransitionMs = animateCover ? Math.Clamp((int)Math.Round(MainWindow.getDuration() * 0.8), 160, 320) : 0;
 
             if (icon != null)
             {
@@ -749,15 +760,17 @@ public partial class TaskbarWidgetControl : UserControl
                     SongImagePlaceholder.Visibility = Visibility.Collapsed;
                     SongImage.Opacity = 1;
                 }
-                _songCover.Source = icon;
-                BackgroundImage.Source = icon;
+                _songCover.SetSource(icon, animate: animateCover, durationMs: coverTransitionMs);
+                BackgroundImage.Source = SettingsManager.Current.TaskbarWidgetBackgroundBlur
+                    ? BitmapHelper.GetBlurredBackground(icon, targetSize: 48, blurRadius: 8)
+                    : null;
                 SongImageBorder.Margin = new Thickness(0, 0, 0, 0); // align image better when cover is present
             }
             else
             {
                 SongImagePlaceholder.Symbol = SymbolRegular.MusicNote220;
                 SongImagePlaceholder.Visibility = Visibility.Visible;
-                _songCover.Source = null;
+                _songCover.SetSource(null, animate: animateCover, durationMs: coverTransitionMs);
                 BackgroundImage.Source = null;
             }
 
@@ -802,48 +815,59 @@ public partial class TaskbarWidgetControl : UserControl
             SongInfoStackPanel.ToolTip += $" ({appVolume:P0})";
     }
 
-    private async void AnimateEntrance()
+    private void AnimateEntrance()
     {
         try
         {
-            int msDuration = MainWindow.getDuration();
-
-            // opacity and left to right animation for SongInfoStackPanel
-            DoubleAnimation opacityAnimation = new()
-            {
-                From = 0.0,
-                To = 1.0,
-                Duration = TimeSpan.FromMilliseconds(msDuration),
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-            };
-
-            DoubleAnimation translateAnimation = new()
-            {
-                From = -10,
-                To = 0,
-                Duration = TimeSpan.FromMilliseconds(msDuration),
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-            };
-
-            // Apply animations
-            SongInfoStackPanel.BeginAnimation(OpacityProperty, opacityAnimation);
-            TranslateTransform translateTransform = new();
-            SongInfoStackPanel.RenderTransform = translateTransform;
-            translateTransform.BeginAnimation(TranslateTransform.XProperty, translateAnimation);
-
-            // don't play ControlsStackPanel animation if it's not enabled
-            if (!SettingsManager.Current.TaskbarWidgetControlsEnabled)
+            int rawDuration = MainWindow.getDuration();
+            if (rawDuration <= 0)
                 return;
 
-            ControlsStackPanel.BeginAnimation(OpacityProperty, opacityAnimation);
-            TranslateTransform translateTransform2 = new();
-            ControlsStackPanel.RenderTransform = translateTransform2;
-            translateTransform2.BeginAnimation(TranslateTransform.XProperty, translateAnimation);
+            int msDuration = Math.Clamp((int)Math.Round(rawDuration * 0.8), 160, 320);
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+            AnimateTrackTextLine(SongTitleContainer, msDuration, delayMs: 0, slideY: 5, ease);
+            AnimateTrackTextLine(SongArtistContainer, msDuration, delayMs: 28, slideY: 5, ease);
         }
         catch (Exception ex)
         {
             Logger.Error(ex, "Taskbar Widget error during entrance animation");
         }
+    }
+
+    private static void AnimateTrackTextLine(UIElement target, int msDuration, int delayMs, double slideY, IEasingFunction ease)
+    {
+        if (target.RenderTransform is not TranslateTransform translate || translate.IsFrozen)
+        {
+            translate = new TranslateTransform();
+            target.RenderTransform = translate;
+        }
+
+        var beginTime = TimeSpan.FromMilliseconds(delayMs);
+        var duration = new Duration(TimeSpan.FromMilliseconds(msDuration));
+
+        var opacityAnimation = new DoubleAnimation
+        {
+            From = 0.0,
+            To = 1.0,
+            BeginTime = beginTime,
+            Duration = duration,
+            EasingFunction = ease,
+            FillBehavior = FillBehavior.Stop
+        };
+
+        var translateAnimation = new DoubleAnimation
+        {
+            From = slideY,
+            To = 0.0,
+            BeginTime = beginTime,
+            Duration = duration,
+            EasingFunction = ease,
+            FillBehavior = FillBehavior.Stop
+        };
+
+        target.BeginAnimation(OpacityProperty, opacityAnimation);
+        translate.BeginAnimation(TranslateTransform.YProperty, translateAnimation);
     }
 
     // event handlers for media control buttons

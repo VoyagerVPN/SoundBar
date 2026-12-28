@@ -95,6 +95,9 @@ internal static class BitmapHelper
     // cached bitmapImage hashes and their dominant colors
     private static readonly LruCache<int, List<SolidColorBrush>> _dominantColorsCache = new(_cacheEntryLimit);
 
+    // cached pre-blurred background bitmaps keyed by (sourceImage hash, targetSize, blurRadius)
+    private static readonly LruCache<(int ImageKey, int Size, int Radius), BitmapSource> _blurredBackgroundCache = new(12);
+
     private static int _currentHashCode = 0;
     private static readonly AsyncLocal<int> _currentHashCodeContext = new();
 
@@ -125,38 +128,56 @@ internal static class BitmapHelper
         }
     }
 
-    internal static BitmapImage? GetThumbnail(IRandomAccessStreamReference? thumbnail, int maxThumbnailSize = _maxThumbnailSize)
+    internal static void SetCurrentThumbnailHash(int hashCode)
+    {
+        if (hashCode == 0)
+            return;
+
+        _currentHashCode = hashCode;
+        _currentHashCodeContext.Value = hashCode;
+    }
+
+    internal static (BitmapImage? Image, int Hash) GetThumbnailWithHash(
+        IRandomAccessStreamReference? thumbnail,
+        int maxThumbnailSize = _maxThumbnailSize)
     {
         if (thumbnail == null)
-            return null;
+            return (null, 0);
 
-        int hashCode = GetStableThumbnailHash(thumbnail);
+        byte[] bytes;
+        try
+        {
+            using var imageStream = thumbnail.OpenReadAsync().GetAwaiter().GetResult().AsStreamForRead();
+            using var copy = new MemoryStream();
+            imageStream.CopyTo(copy);
+            bytes = copy.ToArray();
+        }
+        catch (Exception ex)
+        {
+            Logger.Info(ex, "Failed to read thumbnail stream");
+            return (null, 0);
+        }
 
+        if (bytes.Length == 0)
+            return (null, 0);
+
+        byte[] hashBytes = SHA256.HashData(bytes);
+        int hashCode = BitConverter.ToInt32(hashBytes, 0);
         if (hashCode == 0)
-            return null;
+            hashCode = 1;
 
         if (_thumbnailCache.TryGetValue(hashCode, out var cachedImage) && cachedImage != null)
         {
-            _currentHashCode = hashCode;
-            _currentHashCodeContext.Value = hashCode;
-            return cachedImage;
+            SetCurrentThumbnailHash(hashCode);
+            return (cachedImage, hashCode);
         }
 
         BitmapImage image = new();
 
         try
         {
-            byte[] bytes;
-            using (var imageStream = thumbnail.OpenReadAsync().GetAwaiter().GetResult().AsStreamForRead())
-            using (var copy = new MemoryStream())
-            {
-                imageStream.CopyTo(copy);
-                bytes = copy.ToArray();
-            }
-
             using (var imageStream = new MemoryStream(bytes))
             {
-                // initialize the BitmapImage
                 image.BeginInit();
                 image.CacheOption = BitmapCacheOption.OnLoad;
                 image.DecodePixelWidth = maxThumbnailSize;
@@ -171,15 +192,17 @@ internal static class BitmapHelper
         catch (Exception ex)
         {
             Logger.Info(ex, "Failed to load thumbnail image");
-            return null;
+            return (null, 0);
         }
 
-        // add bitmap to thumbnail cache with empty brush
         _thumbnailCache.Set(hashCode, image);
+        SetCurrentThumbnailHash(hashCode);
+        return (image, hashCode);
+    }
 
-        _currentHashCode = hashCode;
-        _currentHashCodeContext.Value = hashCode;
-        return image;
+    internal static BitmapImage? GetThumbnail(IRandomAccessStreamReference? thumbnail, int maxThumbnailSize = _maxThumbnailSize)
+    {
+        return GetThumbnailWithHash(thumbnail, maxThumbnailSize).Image;
     }
 
     // the original thumbnail file behind each BitmapImage from GetThumbnail, and the sizes made from it
@@ -286,6 +309,130 @@ internal static class BitmapHelper
     }
 
     /// <summary>
+    /// Produces and caches a pre-blurred frozen square BitmapSource once per cover change so
+    /// flyouts and the taskbar widget never pay WPF's live software BlurEffect cost on every frame.
+    /// </summary>
+    internal static BitmapSource? GetBlurredBackground(BitmapImage? sourceImage, int targetSize = 64, int blurRadius = 6)
+    {
+        if (sourceImage == null || sourceImage.PixelWidth <= 0 || sourceImage.PixelHeight <= 0)
+            return null;
+
+        targetSize = Math.Clamp(targetSize, 16, 128);
+        blurRadius = Math.Clamp(blurRadius, 1, targetSize / 2);
+
+        int imageKey = RuntimeHelpers.GetHashCode(sourceImage);
+        var cacheKey = (imageKey, targetSize, blurRadius);
+        if (_blurredBackgroundCache.TryGetValue(cacheKey, out var cached) && cached != null)
+            return cached;
+
+        try
+        {
+            BitmapSource? cropped = CropToSquare(sourceImage);
+            if (cropped == null)
+                return null;
+
+            double scale = (double)targetSize / cropped.PixelWidth;
+            BitmapSource scaled = scale < 0.99
+                ? new TransformedBitmap(cropped, new ScaleTransform(scale, scale))
+                : cropped;
+
+            var bgra = new FormatConvertedBitmap(scaled, PixelFormats.Bgra32, null, 0);
+            int w = bgra.PixelWidth;
+            int h = bgra.PixelHeight;
+            int stride = w * 4;
+            byte[] src = new byte[stride * h];
+            bgra.CopyPixels(src, stride, 0);
+
+            byte[] temp = new byte[src.Length];
+            // 3 passes of separable box blur closely approximate a smooth Gaussian blur in <0.5 ms.
+            for (int pass = 0; pass < 3; pass++)
+            {
+                BoxBlurHorizontal(src, temp, w, h, blurRadius);
+                BoxBlurVertical(temp, src, w, h, blurRadius);
+            }
+
+            var blurred = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, src, stride);
+            blurred.Freeze();
+            _blurredBackgroundCache.Set(cacheKey, blurred);
+            return blurred;
+        }
+        catch (Exception ex)
+        {
+            Logger.Debug(ex, "Failed to build cached blurred cover background");
+            return CropToSquare(sourceImage);
+        }
+    }
+
+    private static void BoxBlurHorizontal(byte[] src, byte[] dst, int w, int h, int radius)
+    {
+        int window = radius * 2 + 1;
+        for (int y = 0; y < h; y++)
+        {
+            int row = y * w;
+            int bSum = 0, gSum = 0, rSum = 0, aSum = 0;
+            for (int i = -radius; i <= radius; i++)
+            {
+                int cx = Math.Clamp(i, 0, w - 1);
+                int idx = (row + cx) * 4;
+                bSum += src[idx];
+                gSum += src[idx + 1];
+                rSum += src[idx + 2];
+                aSum += src[idx + 3];
+            }
+
+            for (int x = 0; x < w; x++)
+            {
+                int outIdx = (row + x) * 4;
+                dst[outIdx] = (byte)(bSum / window);
+                dst[outIdx + 1] = (byte)(gSum / window);
+                dst[outIdx + 2] = (byte)(rSum / window);
+                dst[outIdx + 3] = (byte)(aSum / window);
+
+                int removeIdx = (row + Math.Clamp(x - radius, 0, w - 1)) * 4;
+                int addIdx = (row + Math.Clamp(x + radius + 1, 0, w - 1)) * 4;
+                bSum += src[addIdx] - src[removeIdx];
+                gSum += src[addIdx + 1] - src[removeIdx + 1];
+                rSum += src[addIdx + 2] - src[removeIdx + 2];
+                aSum += src[addIdx + 3] - src[removeIdx + 3];
+            }
+        }
+    }
+
+    private static void BoxBlurVertical(byte[] src, byte[] dst, int w, int h, int radius)
+    {
+        int window = radius * 2 + 1;
+        for (int x = 0; x < w; x++)
+        {
+            int bSum = 0, gSum = 0, rSum = 0, aSum = 0;
+            for (int i = -radius; i <= radius; i++)
+            {
+                int cy = Math.Clamp(i, 0, h - 1);
+                int idx = (cy * w + x) * 4;
+                bSum += src[idx];
+                gSum += src[idx + 1];
+                rSum += src[idx + 2];
+                aSum += src[idx + 3];
+            }
+
+            for (int y = 0; y < h; y++)
+            {
+                int outIdx = (y * w + x) * 4;
+                dst[outIdx] = (byte)(bSum / window);
+                dst[outIdx + 1] = (byte)(gSum / window);
+                dst[outIdx + 2] = (byte)(rSum / window);
+                dst[outIdx + 3] = (byte)(aSum / window);
+
+                int removeIdx = (Math.Clamp(y - radius, 0, h - 1) * w + x) * 4;
+                int addIdx = (Math.Clamp(y + radius + 1, 0, h - 1) * w + x) * 4;
+                bSum += src[addIdx] - src[removeIdx];
+                gSum += src[addIdx + 1] - src[removeIdx + 1];
+                rSum += src[addIdx + 2] - src[removeIdx + 2];
+                aSum += src[addIdx + 3] - src[removeIdx + 3];
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets dominant colors from last cached Bitmap from GetThumbnail method.
     /// K-means clustering for multiple colors, histogram peak for single color.
     /// </summary>
@@ -298,14 +445,16 @@ internal static class BitmapHelper
 
         if (!SettingsManager.Current.UseAlbumArtAsAccentColor || hashCode == 0)
         {
-            // control color (buttons, etc.)
-            var accent = (SolidColorBrush)Application.Current.TryFindResource("MicaWPF.Brushes.SystemAccentColorSecondary");
+            // control color (buttons, etc.) — AccentFillColorDefaultBrush pairs with TextOnAccentFillColorPrimaryBrush in both Light and Dark themes
+            var accent = Application.Current?.TryFindResource("AccentFillColorDefaultBrush") as SolidColorBrush
+                ?? new SolidColorBrush(Color.FromRgb(0x60, 0xCD, 0xFF));
             if (!accent.IsFrozen)
                 accent = accent.Clone();
             accent.Freeze();
 
             // accent color (for non-control elements)
-            var accent2 = (SolidColorBrush)Application.Current.TryFindResource("MicaWPF.Brushes.SystemAccentColorTertiary");
+            var accent2 = Application.Current?.TryFindResource("AccentFillColorDefaultBrush") as SolidColorBrush
+                ?? accent;
             if (!accent2.IsFrozen)
                 accent2 = accent2.Clone();
             accent2.Freeze();

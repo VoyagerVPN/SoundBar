@@ -19,11 +19,7 @@
             MouseWheel="MainBorder_MouseWheel"
             ClipToBounds="True">
         <Grid>
-            <Image x:Name="BackgroundImage" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" Opacity="0.4">
-                <Image.Effect>
-                    <BlurEffect Radius="80" />
-                </Image.Effect>
-            </Image>
+            <Image x:Name="BackgroundImage" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" Opacity="0.4" RenderOptions.BitmapScalingMode="HighQuality" />
             <Border Name="TopBorder" BorderThickness="0,1.25,0,0" CornerRadius="5" Margin="0,0,0,1.25">
                 <Grid Name="MainGrid" HorizontalAlignment="Left" VerticalAlignment="Center" RenderTransformOrigin="0,0.5">
                     <Grid.RenderTransform>
@@ -35,11 +31,18 @@
                                 <Border.Background>
                                     <ImageBrush x:Name="SongImage" Stretch="UniformToFill" AlignmentX="Center" AlignmentY="Center" />
                                 </Border.Background>
-                                <Path x:Name="CoverProgressRing" Stroke="{DynamicResource MicaWPF.Brushes.SystemAccentColor}"
-                                      StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      Fill="Transparent" Visibility="Collapsed" IsHitTestVisible="False" />
+                                <Grid>
+                                    <Border x:Name="SongImagePreviousOverlay" Opacity="0" IsHitTestVisible="False">
+                                        <Border.Background>
+                                            <ImageBrush x:Name="SongImagePrevious" Stretch="UniformToFill" AlignmentX="Center" AlignmentY="Center" />
+                                        </Border.Background>
+                                    </Border>
+                                    <Path x:Name="CoverProgressRing" Stroke="{DynamicResource AccentFillColorDefaultBrush}"
+                                          StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Fill="Transparent" Visibility="Collapsed" IsHitTestVisible="False" />
+                                </Grid>
                             </Border>
-                            <ui:SymbolIcon Name="SongImagePlaceholder" Panel.ZIndex="3" Symbol="MusicNote220" FontSize="24" Filled="True" Foreground="{DynamicResource MicaWPF.Brushes.SystemAccentColorTertiary}" />
+                            <ui:SymbolIcon Name="SongImagePlaceholder" Panel.ZIndex="3" Symbol="MusicNote220" FontSize="24" Filled="True" Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
                             <Image x:Name="MediaPlayerIconImage"
                                    Width="12" Height="12"
                                    HorizontalAlignment="Right" VerticalAlignment="Bottom"
@@ -113,7 +116,7 @@
             <Grid x:Name="BottomProgressContainer" Height="2" VerticalAlignment="Bottom" Visibility="Collapsed" IsHitTestVisible="False">
                 <Border x:Name="BottomProgressTrack" Background="#30FFFFFF" />
                 <Border x:Name="BottomProgressFill" Width="0" HorizontalAlignment="Left"
-                        Background="{DynamicResource MicaWPF.Brushes.SystemAccentColor}" />
+                        Background="{DynamicResource AccentFillColorDefaultBrush}" />
             </Grid>
             <Grid.ContextMenu>
                 <ContextMenu Style="{StaticResource UiContextMenu}" Opened="TaskbarContextMenu_Opened">

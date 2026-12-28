@@ -21,6 +21,7 @@ public static partial class NativeMethods
     internal const int WS_EX_NOACTIVATE = 0x08000000;
     internal const int WS_EX_LAYERED = 0x00080000;
     internal const int WS_EX_TRANSPARENT = 0x00000020;
+    internal const uint LWA_ALPHA = 0x00000002;
 
     // SetWindowPos Flags
     internal const int HWND_TOP = 0;
@@ -45,16 +46,17 @@ public static partial class NativeMethods
 
     // DWM Attributes
     internal const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+    internal const int DWMWA_CLOAK = 13;
+    internal const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
 
-    // Keyboard Hook
-    internal const int WH_KEYBOARD_LL = 13;
-    internal const int WM_KEYDOWN = 0x0100;
-    internal const int WM_KEYUP = 0x0101;
-    internal const int WM_SYSKEYDOWN = 0x0104;
-    internal const int WM_SYSKEYUP = 0x0105;
-    internal const int VK_CONTROL = 0x11;
-    internal const int VK_MENU = 0x12;
-    internal const int VK_V = 0x56;
+    // WinEvent Hook
+    internal const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
+    internal const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+    internal const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+    internal const int OBJID_WINDOW = 0;
+    internal const int CHILDID_SELF = 0;
+
+    // Window Messages
     internal const int WM_SETTINGCHANGE = 0x001A;
     internal const int WM_DISPLAYCHANGE = 0x007E;
     internal const int WM_DPICHANGED = 0x02E0;
@@ -76,6 +78,7 @@ public static partial class NativeMethods
     internal const int APPCOMMAND_MEDIA_PLAY_PAUSE = 14;
     internal const int FAPPCOMMAND_KEY = 0x0000;
     internal const int FAPPCOMMAND_OEM = 0x1000;
+    internal const int FAPPCOMMAND_MOUSE = 0x8000;
 
     #endregion
 
@@ -235,7 +238,7 @@ public static partial class NativeMethods
 
     internal delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
     internal delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData);
-    internal delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
+    internal delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
 
     #endregion
 
@@ -268,6 +271,10 @@ public static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool IsWindow(IntPtr hWnd);
 
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsWindowVisible(IntPtr hWnd);
+
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
@@ -279,6 +286,23 @@ public static partial class NativeMethods
     internal static partial uint GetWindowThreadProcessId(IntPtr hWnd, IntPtr lpdwProcessId);
 
     [LibraryImport("user32.dll", SetLastError = true)]
+    internal static partial uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    internal static extern IntPtr SetWinEventHook(
+        uint eventMin,
+        uint eventMax,
+        IntPtr hmodWinEventProc,
+        WinEventDelegate lpfnWinEventProc,
+        uint idProcess,
+        uint idThread,
+        uint dwFlags);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool UnhookWinEvent(IntPtr hWinEventHook);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SetForegroundWindow(IntPtr hWnd);
 
@@ -288,6 +312,10 @@ public static partial class NativeMethods
 
     [LibraryImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)]
     internal static partial int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
 
     [LibraryImport("user32.dll", EntryPoint = "GetWindowLongW", SetLastError = true)]
     internal static partial int GetWindowLong(IntPtr hWnd, int nIndex);
@@ -341,19 +369,6 @@ public static partial class NativeMethods
     [LibraryImport("user32.dll", EntryPoint = "RegisterWindowMessageW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     internal static partial int RegisterWindowMessage(string lpString);
 
-    [LibraryImport("user32.dll", EntryPoint = "SetWindowsHookExW", SetLastError = true)]
-    internal static partial IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
-
-    [LibraryImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static partial bool UnhookWindowsHookEx(IntPtr hhk);
-
-    [LibraryImport("user32.dll", SetLastError = true)]
-    internal static partial IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
-
-    [LibraryImport("user32.dll")]
-    internal static partial short GetAsyncKeyState(int vKey);
-
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetCursorPos(out POINT lpPoint);
@@ -371,8 +386,13 @@ public static partial class NativeMethods
 
     #region gdi32.dll
 
+    internal const int RGN_AND = 1;
+
     [LibraryImport("gdi32.dll")]
     internal static partial IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+
+    [LibraryImport("gdi32.dll")]
+    internal static partial IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int cx, int cy);
 
     [LibraryImport("gdi32.dll")]
     internal static partial int CombineRgn(IntPtr dest, IntPtr src1, IntPtr src2, int mode);

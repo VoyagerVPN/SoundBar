@@ -61,11 +61,15 @@ public partial class SettingsWindow : FluentWindow
         if (settings.SettingsWindowState == WindowState.Maximized)
             WindowState = WindowState.Maximized;
 
-        Closed += (_, _) => instance = null;
+        Closed += (_, _) =>
+        {
+            PreviewMouseDown -= SettingsWindow_PreviewMouseDown;
+            instance = null;
+        };
         PreviewMouseDown += SettingsWindow_PreviewMouseDown;
         DataContext = SettingsManager.Current;
 
-        RootNavigation.SetCurrentValue(NavigationView.IsPaneOpenProperty, false);
+        RootNavigation.SetCurrentValue(NavigationView.IsPaneOpenProperty, true);
     }
 
     public static void ShowInstance(string? navigationPage = null)
@@ -99,39 +103,17 @@ public partial class SettingsWindow : FluentWindow
         instance?.RootNavigation.Navigate(pageType);
     }
 
-    private async void SettingsWindow_Loaded(object sender, RoutedEventArgs e)
+    private void SettingsWindow_Loaded(object sender, RoutedEventArgs e)
     {
-        RootNavigation.IsPaneOpen = false;
+        RootNavigation.IsPaneOpen = true;
         RootNavigation.Navigate(typeof(HomePage));
         _navHistory.Visit(typeof(HomePage));
-
-        await Task.Delay(100);
-        RootNavigation.IsPaneOpen = true;
-        await Task.Delay(10);
-        RootNavigation.IsPaneOpen = false;
 
         RootNavigation.Navigated += (_, args) =>
         {
             if (!_isHistoryNavigation && args.Page?.GetType() is { } pageType)
                 _navHistory.Visit(pageType);
             ResetScrollPosition();
-        };
-
-        SettingsManager.Current.PropertyChanged += async (_, args) =>
-        {
-            if (args.PropertyName == nameof(SettingsManager.Current.AppTheme))
-            {
-                var wasPaneOpen = RootNavigation.IsPaneOpen;
-                await Dispatcher.InvokeAsync(async () =>
-                {
-                    await Task.Delay(100);
-                    RootNavigation.IsPaneOpen = !wasPaneOpen;
-                    await Task.Delay(10);
-                    RootNavigation.IsPaneOpen = wasPaneOpen;
-                    await Task.Delay(300);
-                    RootNavigation.Navigate(typeof(HomePage));
-                }, System.Windows.Threading.DispatcherPriority.Loaded);
-            }
         };
 
         var settings = SettingsManager.Current;

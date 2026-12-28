@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using FluentFlyout.Classes.Settings;
+using FluentFlyoutWPF.Classes;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Shell;
 using Wpf.Ui.Appearance;
 using static FluentFlyout.Classes.NativeMethods;
 
@@ -12,16 +15,62 @@ namespace FluentFlyout.Classes;
 
 public static class WindowBlurHelper
 {
+    private const int DWMWA_TRANSITIONS_FORCEDISABLED = 3;
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
     private const int DWMWCP_ROUND = 2;
+    private const int DWMSBT_NONE = 1;
+
+    private static readonly SolidColorBrush DarkFallbackBackground = CreateFrozenBrush(Color.FromRgb(0x20, 0x20, 0x20));
+    private static readonly SolidColorBrush LightFallbackBackground = CreateFrozenBrush(Color.FromRgb(0xF3, 0xF3, 0xF3));
+
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
 
     /// <summary>
-    /// Removes the DWM drop shadow while preserving Windows 11 rounded corners and applies unified acrylic blur.
+    /// Attaches a borderless WindowChrome matching what MicaWindow previously configured so standard
+    /// WPF flyout windows have zero non-client title bar strip while preserving Win11 rounded corners.
+    /// </summary>
+    public static void ConfigureBorderlessFlyoutChrome(Window window)
+    {
+        if (WindowChrome.GetWindowChrome(window) != null)
+            return;
+
+        WindowChrome.SetWindowChrome(window, new WindowChrome
+        {
+            CaptionHeight = 0,
+            ResizeBorderThickness = new Thickness(0),
+            GlassFrameThickness = new Thickness(0),
+            UseAeroCaptionButtons = false,
+            CornerRadius = new CornerRadius(0)
+        });
+    }
+
+    /// <summary>
+    /// Removes the DWM drop shadow while preserving Windows 11 rounded corners and applies unified acrylic blur
+    /// (or an opaque theme-matching surface when acrylic is disabled).
     /// </summary>
     public static void ApplyUnifiedFlyoutStyle(Window window, bool enableAcrylic)
     {
+        ConfigureBorderlessFlyoutChrome(window);
+
+        if (IsFlyoutWindow(window) && WindowSlideAnimator.TryApplyCompositionStyle(window, enableAcrylic))
+            return;
+
         var windowHelper = new WindowInteropHelper(window);
         IntPtr hwnd = windowHelper.EnsureHandle();
+
+        bool isLight = ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Light;
+        int darkMode = isLight ? 0 : 1;
+        DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref darkMode, sizeof(int));
+
+        // Disable Windows DWM show/hide ghost transitions so our slide animation is the sole transition.
+        int disableTransitions = 1;
+        DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, ref disableTransitions, sizeof(int));
 
         var margins = new MARGINS { cxLeftWidth = 0, cxRightWidth = 0, cyTopHeight = 0, cyBottomHeight = 0 };
         DwmExtendFrameIntoClientArea(hwnd, ref margins);
@@ -29,10 +78,53 @@ public static class WindowBlurHelper
         int cornerPref = DWMWCP_ROUND;
         DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
 
+        int noBackdrop = DWMSBT_NONE;
+        DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref noBackdrop, sizeof(int));
+
         if (enableAcrylic)
+        {
+            window.Background = Brushes.Transparent;
+            if (HwndSource.FromHwnd(hwnd)?.CompositionTarget is { } target)
+                target.BackgroundColor = Colors.Transparent;
+
             EnableBlur(window);
+        }
         else
+        {
             DisableBlur(window);
+
+            Brush opaqueBrush = window.TryFindResource("ApplicationBackgroundBrush") as Brush
+                ?? (isLight ? LightFallbackBackground : DarkFallbackBackground);
+            window.Background = opaqueBrush;
+
+            if (HwndSource.FromHwnd(hwnd)?.CompositionTarget is { } target)
+            {
+                target.BackgroundColor = opaqueBrush is SolidColorBrush scb
+                    ? scb.Color
+                    : (isLight ? Color.FromRgb(0xF3, 0xF3, 0xF3) : Color.FromRgb(0x20, 0x20, 0x20));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Re-applies unified flyout styling (dark mode, acrylic tint or opaque fallback) to all flyout windows.
+    /// </summary>
+    public static void RefreshStyleForAllWindows()
+    {
+        if (Application.Current == null)
+            return;
+
+        foreach (Window window in Application.Current.Windows)
+        {
+            if (window == null || !IsFlyoutWindow(window))
+                continue;
+
+            var windowHelper = new WindowInteropHelper(window);
+            if (windowHelper.Handle == IntPtr.Zero)
+                continue;
+
+            ApplyUnifiedFlyoutStyle(window, ShouldHaveAcrylicBlur(window));
+        }
     }
 
     /// <summary>
@@ -117,10 +209,16 @@ public static class WindowBlurHelper
     public static void AdjustBlurOpacityForAllWindows(uint newBlurOpacity)
     {
         newBlurOpacity = Math.Clamp(newBlurOpacity, 0, 255);
+        WindowSlideAnimator.RefreshAllCompositionBackdrops(newBlurOpacity);
+
+        if (Application.Current == null)
+            return;
 
         foreach (Window window in Application.Current.Windows)
         {
             if (window == null) continue;
+            if (IsFlyoutWindow(window) && FluentFlyoutWPF.Classes.Composition.CompositionEngine.IsSupportedOs)
+                continue;
 
             var windowHelper = new WindowInteropHelper(window);
             if (windowHelper.Handle == IntPtr.Zero) continue;
@@ -155,10 +253,13 @@ public static class WindowBlurHelper
         }
     }
 
+    internal static bool IsFlyoutWindow(Window window) =>
+        window.GetType().Name is "MainWindow" or "VolumeMixerWindow" or "SecondaryVolumeWindow" or "DeviceSwitchWindow";
+
     /// <summary>
     /// Checks if a window should have acrylic blur enabled based on settings
     /// </summary>
-    private static bool ShouldHaveAcrylicBlur(Window window)
+    internal static bool ShouldHaveAcrylicBlur(Window window)
     {
         var windowType = window.GetType().Name;
 
@@ -166,7 +267,8 @@ public static class WindowBlurHelper
         {
             "MainWindow" => SettingsManager.Current.MediaFlyoutAcrylicWindowEnabled,
             "VolumeMixerWindow" => SettingsManager.Current.VolumeMixerAcrylicWindowEnabled,
-            "DeviceSwitchWindow" => SettingsManager.Current.VolumeMixerAcrylicWindowEnabled,
+            "SecondaryVolumeWindow" => SettingsManager.Current.VolumeMixerAcrylicWindowEnabled,
+            "DeviceSwitchWindow" => SettingsManager.Current.MediaFlyoutAcrylicWindowEnabled,
             _ => false
         };
     }

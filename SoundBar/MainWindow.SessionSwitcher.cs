@@ -14,9 +14,69 @@ namespace FluentFlyoutWPF;
 public partial class MainWindow
 {
     private MediaFlyoutStateMachine? _flyoutStateMachine;
+    private readonly object _taskbarRenderLock = new();
+    private TaskbarRenderSignature? _lastTaskbarRenderSignature;
+    private readonly TrackCoverCache<System.Windows.Media.Imaging.BitmapImage> _trackCoverCache = new();
+    private readonly object _coverGraceTimerLock = new();
+    private System.Threading.Timer? _coverGraceTimer;
+
+    internal void DisposeCoverGraceTimer()
+    {
+        lock (_coverGraceTimerLock)
+        {
+            _coverGraceTimer?.Dispose();
+            _coverGraceTimer = null;
+        }
+    }
+
+    private void UpdateCoverGraceTimer(bool needsGraceRefresh)
+    {
+        lock (_coverGraceTimerLock)
+        {
+            if (!needsGraceRefresh || _isCleaningUp)
+            {
+                _coverGraceTimer?.Dispose();
+                _coverGraceTimer = null;
+                return;
+            }
+
+            int delayMs = (int)TrackCoverCache<System.Windows.Media.Imaging.BitmapImage>.DefaultTrackChangeGracePeriod.TotalMilliseconds + 100;
+            if (_coverGraceTimer == null)
+            {
+                _coverGraceTimer = new System.Threading.Timer(
+                    _ =>
+                    {
+                        if (_isCleaningUp)
+                            return;
+
+                        try
+                        {
+                            SyncAndRefreshAllMediaUi();
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.Debug(ex, "Cover grace refresh skipped");
+                        }
+                    },
+                    null,
+                    delayMs,
+                    Timeout.Infinite);
+            }
+            else
+            {
+                _coverGraceTimer.Change(delayMs, Timeout.Infinite);
+            }
+        }
+    }
 
     internal MediaFlyoutStateMachine FlyoutStateMachine =>
         _flyoutStateMachine ??= new MediaFlyoutStateMachine(BuildCurrentLayoutConfig());
+
+    internal void ResetTaskbarRenderCache()
+    {
+        lock (_taskbarRenderLock)
+            _lastTaskbarRenderSignature = null;
+    }
 
     internal static MediaFlyoutLayoutConfig BuildCurrentLayoutConfig()
     {
@@ -38,7 +98,172 @@ public partial class MainWindow
 
     internal MediaFlyoutState SyncStateMachineFromMediaManager()
     {
+        return SyncStateMachineFromSessions(GetSwitchableSessions());
+    }
+
+    internal (MediaFlyoutState State, MediaSession? ActiveSession) SyncMediaState()
+    {
         var allowed = GetSwitchableSessions();
+        var state = SyncStateMachineFromSessions(allowed);
+        var activeSession = ResolveSessionById(state.ActiveSessionId, allowed);
+        return (state, activeSession);
+    }
+
+    internal (MediaFlyoutState State, MediaSession? ActiveSession) SyncAndRefreshAllMediaUi(
+        bool forceTaskbar = false,
+        bool refreshFlyoutIfVisible = true)
+    {
+        if (_isCleaningUp || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            return (FlyoutStateMachine.Current, null);
+
+        var (state, activeSession) = SyncMediaState();
+        RenderTaskbarFromState(state, activeSession, force: forceTaskbar);
+        SyncPanoTrackContext(activeSession);
+
+        if (refreshFlyoutIfVisible && state.Phase == MediaFlyoutPhase.Visible)
+        {
+            ApplyFlyoutStateToUi(state, activeSession);
+        }
+
+        return (state, activeSession);
+    }
+
+    private static MediaSession? ResolveSessionById(string? sessionId, IReadOnlyList<MediaSession> validSessions)
+    {
+        if (validSessions.Count == 0)
+            return null;
+
+        if (!string.IsNullOrEmpty(sessionId))
+        {
+            var matched = validSessions.FirstOrDefault(s =>
+                string.Equals(s.Id, sessionId, StringComparison.OrdinalIgnoreCase));
+            if (matched != null)
+                return matched;
+        }
+
+        return validSessions[0];
+    }
+
+    private static void MirrorPinnedSetting(string? pinnedSessionId)
+    {
+        string targetPinned = pinnedSessionId ?? string.Empty;
+        if (!string.Equals(SettingsManager.Current.PinnedSessionId, targetPinned, StringComparison.Ordinal))
+            SettingsManager.Current.PinnedSessionId = targetPinned;
+    }
+
+    private static int ComputeControlsMask(GlobalSystemMediaTransportControlsSessionPlaybackControls? controls)
+    {
+        if (controls == null)
+            return 0;
+
+        int mask = 0;
+        if (controls.IsPlayEnabled) mask |= 1 << 0;
+        if (controls.IsPauseEnabled) mask |= 1 << 1;
+        if (controls.IsNextEnabled) mask |= 1 << 2;
+        if (controls.IsPreviousEnabled) mask |= 1 << 3;
+        return mask;
+    }
+
+    internal void RenderTaskbarFromState(MediaFlyoutState state, MediaSession? activeSession, bool force = false)
+    {
+        if (!mediaManager.IsStarted || activeSession?.ControlSession == null)
+        {
+            if (taskbarWindow == null)
+                return;
+
+            var closedSignature = new TaskbarRenderSignature(
+                SessionId: string.Empty,
+                Title: "-",
+                Artist: "-",
+                PlaybackState: MediaPlaybackState.Closed,
+                ControlsMask: 0,
+                ThumbnailHash: 0,
+                HasPlayerIcon: false);
+
+            lock (_taskbarRenderLock)
+            {
+                if (!force && _lastTaskbarRenderSignature == closedSignature)
+                    return;
+                _lastTaskbarRenderSignature = closedSignature;
+            }
+
+            taskbarWindow.UpdateUi("-", "-", null, GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed);
+            UpdateTaskbarPlaybackProgress();
+            return;
+        }
+
+        var songInfo = TryGetMediaProperties(activeSession.ControlSession);
+        var playbackInfo = activeSession.ControlSession.GetPlaybackInfo();
+        var playbackStatus = playbackInfo?.PlaybackStatus
+            ?? (GlobalSystemMediaTransportControlsSessionPlaybackStatus)(state.ActiveSession?.PlaybackState ?? MediaPlaybackState.Closed);
+        var controls = playbackInfo?.Controls;
+
+        string title = songInfo?.Title ?? state.ActiveSession?.Title ?? string.Empty;
+        string artist = songInfo?.Artist ?? state.ActiveSession?.Artist ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(title)
+            && string.IsNullOrWhiteSpace(artist)
+            && playbackStatus is not GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed
+                and not GlobalSystemMediaTransportControlsSessionPlaybackStatus.Stopped)
+        {
+            lock (_taskbarRenderLock)
+            {
+                if (_lastTaskbarRenderSignature is { } prev
+                    && string.Equals(prev.SessionId, activeSession.Id, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(prev.Title)
+                    && prev.Title != "-")
+                {
+                    title = prev.Title;
+                    artist = prev.Artist;
+                }
+            }
+        }
+
+        var (liveThumbnail, liveThumbnailHash) = BitmapHelper.GetThumbnailWithHash(songInfo?.Thumbnail);
+        var resolvedCover = _trackCoverCache.Resolve(
+            activeSession.Id,
+            title,
+            artist,
+            (MediaPlaybackState)playbackStatus,
+            liveThumbnail,
+            liveThumbnailHash);
+        UpdateCoverGraceTimer(resolvedCover.IsGraceFallback);
+        var thumbnail = resolvedCover.Cover;
+        int thumbnailHash = resolvedCover.ThumbnailHash;
+        var mediaPlayerIcon = MediaPlayerData.GetAndCacheMediaPlayerData(activeSession.Id).Item2;
+
+        if (taskbarWindow == null)
+            return;
+
+        var signature = new TaskbarRenderSignature(
+            SessionId: activeSession.Id,
+            Title: title,
+            Artist: artist,
+            PlaybackState: (MediaPlaybackState)playbackStatus,
+            ControlsMask: ComputeControlsMask(controls),
+            ThumbnailHash: thumbnailHash,
+            HasPlayerIcon: mediaPlayerIcon != null);
+
+        bool shouldUpdateUi;
+        lock (_taskbarRenderLock)
+        {
+            shouldUpdateUi = force || _lastTaskbarRenderSignature != signature;
+            if (shouldUpdateUi)
+                _lastTaskbarRenderSignature = signature;
+        }
+
+        if (shouldUpdateUi)
+        {
+            if (thumbnailHash != 0)
+                BitmapHelper.SetCurrentThumbnailHash(thumbnailHash);
+            BitmapHelper.GetDominantColors(1);
+            taskbarWindow.UpdateUi(title, artist, thumbnail, playbackStatus, controls, mediaPlayerIcon);
+        }
+
+        UpdateTaskbarPlaybackProgress(activeSession);
+    }
+
+    private MediaFlyoutState SyncStateMachineFromSessions(IReadOnlyList<MediaSession> allowed)
+    {
         List<MediaSessionSnapshot> snapshots = new(allowed.Count);
 
         foreach (var session in allowed)
@@ -101,28 +326,26 @@ public partial class MainWindow
         }
 
         string? focusedId = mediaManager.GetFocusedSession()?.Id;
+        _trackCoverCache.Prune(snapshots.Select(s => s.Id));
         FlyoutStateMachine.UpdateLayoutConfig(BuildCurrentLayoutConfig());
         var state = FlyoutStateMachine.OnSessionsUpdated(snapshots, focusedId);
-        string targetPinned = state.PinnedSessionId ?? string.Empty;
-        if (!string.Equals(SettingsManager.Current.PinnedSessionId, targetPinned, StringComparison.Ordinal))
-            SettingsManager.Current.PinnedSessionId = targetPinned;
+        MirrorPinnedSetting(state.PinnedSessionId);
         return state;
     }
 
     public void PinSession(string? sessionId)
     {
-        SyncStateMachineFromMediaManager();
+        var validSessions = GetSwitchableSessions();
+        SyncStateMachineFromSessions(validSessions);
         var state = FlyoutStateMachine.OnUserSelectedSession(sessionId ?? string.Empty);
-        string targetPinned = state.PinnedSessionId ?? string.Empty;
-        if (!string.Equals(SettingsManager.Current.PinnedSessionId, targetPinned, StringComparison.Ordinal))
-            SettingsManager.Current.PinnedSessionId = targetPinned;
+        MirrorPinnedSetting(state.PinnedSessionId);
 
-        var active = GetActiveMediaSession();
+        var active = ResolveSessionById(state.ActiveSessionId, validSessions);
         if (active != null && !string.IsNullOrWhiteSpace(active.Id))
             _mediaCommandRouter.ObservePlayingSession(active.Id);
 
+        RenderTaskbarFromState(state, active, force: true);
         ApplyFlyoutStateToUi(state, active);
-        UpdateTaskbar();
         SyncPanoTrackContext(active);
 
         if (state.ShouldResetAutoHideTimer && active != null)
@@ -216,6 +439,7 @@ public partial class MainWindow
 
         if (sizeChanged)
         {
+            FluentFlyoutWPF.Classes.WindowSlideAnimator.SyncBackdrop(this);
             volumeMixerWindow?.SyncPositionWithMediaFlyout();
             SyncDeviceSwitchFlyoutPosition();
         }
@@ -251,7 +475,7 @@ public partial class MainWindow
             if (isActive)
             {
                 btn.BorderThickness = new Thickness(1);
-                var accentBrush = TryFindResource("MicaWPF.Brushes.SystemAccentColorSecondary") as Brush;
+                var accentBrush = TryFindResource("AccentFillColorDefaultBrush") as Brush;
                 btn.BorderBrush = accentBrush;
                 btn.Background = accentBrush is SolidColorBrush scb
                     ? new SolidColorBrush(scb.Color) { Opacity = 0.18 }

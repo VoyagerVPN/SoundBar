@@ -11,7 +11,6 @@ using FluentFlyout.Classes;
 using FluentFlyout.Classes.Settings;
 using FluentFlyoutWPF.Classes;
 using FluentFlyoutWPF.ViewModels;
-using MicaWPF.Controls;
 using NLog;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
@@ -24,7 +23,7 @@ namespace FluentFlyoutWPF.Windows;
 /// <summary>
 /// Interaction logic for VolumeMixerWindow.xaml
 /// </summary>
-public partial class VolumeMixerWindow : MicaWindow
+public partial class VolumeMixerWindow : Window
 {
     private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
     public VolumeMixerViewModel ViewModel { get; } = new();
@@ -37,19 +36,16 @@ public partial class VolumeMixerWindow : MicaWindow
     private readonly double _collapsedHeight = 50;
     private readonly double _normalWidth;
     private bool _isHiding = true;
-
-    private long _lastFlyoutTime = 0;
-    private readonly TimeSpan _flyoutCooldown = TimeSpan.FromMilliseconds(500);
+    private long _hideDeadlineTick;
+    private bool _stayAliveLoopRunning;
 
     public VolumeMixerWindow()
     {
         DataContext = this;
         WindowHelper.SetNoActivate(this);
+        WindowBlurHelper.ConfigureBorderlessFlyoutChrome(this);
         InitializeComponent();
         WindowHelper.SetTopmost(this);
-        CustomWindowChrome.CaptionHeight = 0;
-        CustomWindowChrome.UseAeroCaptionButtons = false;
-        CustomWindowChrome.GlassFrameThickness = new Thickness(0);
 
         _mainWindow = (MainWindow)Application.Current.MainWindow;
         _cts = new CancellationTokenSource();
@@ -57,6 +53,27 @@ public partial class VolumeMixerWindow : MicaWindow
 
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         ViewModel.SessionVolumeChanged += OnSessionVolumeChanged;
+        ViewModel.MasterVolumeObserved += OnMasterVolumeObserved;
+        Loaded += (_, _) => WindowBlurHelper.ApplyUnifiedFlyoutStyle(this, SettingsManager.Current.VolumeMixerAcrylicWindowEnabled);
+    }
+
+    internal static bool ShouldCloseFlyout(long nowTick, long hideDeadlineTick, bool mouseOverVolume, bool mouseOverMedia) =>
+        !mouseOverVolume && !mouseOverMedia && nowTick >= hideDeadlineTick;
+
+    internal void ExtendStayAlive()
+    {
+        long durationMs = Math.Max(SettingsManager.Current.VolumeControlDuration, 250);
+        Volatile.Write(ref _hideDeadlineTick, Environment.TickCount64 + durationMs);
+    }
+
+    private void OnMasterVolumeObserved(object? sender, EventArgs e)
+    {
+        if (_isHiding)
+            return;
+
+        ExtendStayAlive();
+        if (SettingsManager.Current.VolumeControlAboveMediaFlyout)
+            _mainWindow.ExtendMediaFlyoutStayAlive();
     }
 
     // one day we might want to convert these to an interface
@@ -65,14 +82,7 @@ public partial class VolumeMixerWindow : MicaWindow
         if (FullscreenDetector.IsFullscreenApplicationRunning())
             return;
 
-        long currentTime = Environment.TickCount64;
-
-        if (currentTime - _lastFlyoutTime < _flyoutCooldown.TotalMilliseconds)
-        {
-            return;
-        }
-
-        _lastFlyoutTime = currentTime;
+        ExtendStayAlive();
 
         if (_isHiding)
         {
@@ -89,74 +99,86 @@ public partial class VolumeMixerWindow : MicaWindow
             });
 
             _isHiding = false;
+            var openMode = WindowSlideAnimator.NormalizeMode(SettingsManager.Current.FlyoutAnimationMode);
+            if (IsLoaded)
+                WindowSlideAnimator.PrepareHiddenForOpen(this, openMode);
+
             WindowBlurHelper.ApplyUnifiedFlyoutStyle(this, SettingsManager.Current.VolumeMixerAcrylicWindowEnabled);
 
-            // refresh all data
-            ViewModel.OnPollTick(null, EventArgs.Empty);
+            // Sync master volume without blocking the UI thread on full session enumeration
+            ViewModel.SyncMasterFromDevice();
 
             bool aboveMedia = SettingsManager.Current.VolumeControlAboveMediaFlyout;
-            if (aboveMedia)
-            {
-                Width = _mainWindow.Width;
-                _mainWindow.OpenAnimation(this, aboveReference: _mainWindow, reserveNativeVolumeOsdSpace: true);
-            }
-            else
-            {
-                Width = _normalWidth;
-                _mainWindow.OpenAnimation(this, alwaysBottom: true);
-            }
-
+            Width = aboveMedia ? _mainWindow.Width : _normalWidth;
             SyncChevronAngleImmediate(ViewModel.IsExpanded);
 
-            Show();
-            WindowHelper.SetTopmost(this);
+            if (!IsLoaded)
+                Show();
+            else
+                Visibility = Visibility.Visible;
 
-            _ = Task.Run(() =>
+            WindowBlurHelper.ApplyUnifiedFlyoutStyle(this, SettingsManager.Current.VolumeMixerAcrylicWindowEnabled);
+
+            if (aboveMedia)
+                _mainWindow.OpenAnimation(this, aboveReference: _mainWindow, reserveNativeVolumeOsdSpace: true);
+            else
+                _mainWindow.OpenAnimation(this, alwaysBottom: true);
+
+            _mainWindow.SyncDeviceSwitchFlyoutPosition();
+
+            if (startExpanded)
             {
-                Thread.Sleep(MainWindow.getDuration());
-                Dispatcher.Invoke(() =>
+                int openDelayMs = MainWindow.getDuration();
+                _ = Task.Run(async () =>
                 {
-                    if (startExpanded) ViewModel.IsExpanded = true;
+                    if (openDelayMs > 0)
+                        await Task.Delay(openDelayMs);
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        if (!_isHiding)
+                            ViewModel.IsExpanded = true;
+                    });
                 });
-            });
+            }
         }
         else
         {
-            // only expand if the flyout isn't expanded already
-            if (startExpanded) ViewModel.IsExpanded = true;
+            // Already visible: only expand if requested and keep the existing stay-alive loop running
+            if (startExpanded && !ViewModel.IsExpanded)
+                ViewModel.IsExpanded = true;
+
+            if (_stayAliveLoopRunning)
+                return;
         }
 
         _cts.Cancel();
+        _cts.Dispose();
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
+        _stayAliveLoopRunning = true;
 
         try
         {
             while (!token.IsCancellationRequested)
             {
-                await Task.Delay(100, token); // check if mouse is over every 100ms
-                // update master volume again because it can be slow to update when coming from a hardware key press
-                ViewModel.SyncMasterFromDevice();
+                await Task.Delay(100, token);
 
                 bool mouseOverThis = WindowHelper.IsMouseOverWindow(this);
                 bool mouseOverMedia = SettingsManager.Current.VolumeControlAboveMediaFlyout
                     && _mainWindow.Visibility == Visibility.Visible
                     && WindowHelper.IsMouseOverWindow(_mainWindow); // sync with media flyout
 
-                if (!mouseOverThis && !mouseOverMedia)
+                if (mouseOverThis || mouseOverMedia)
                 {
-                    await Task.Delay(SettingsManager.Current.VolumeControlDuration, token);
+                    ExtendStayAlive();
+                    continue;
+                }
 
-                    mouseOverThis = WindowHelper.IsMouseOverWindow(this);
-                    mouseOverMedia = SettingsManager.Current.VolumeControlAboveMediaFlyout
-                        && _mainWindow.Visibility == Visibility.Visible
-                        && WindowHelper.IsMouseOverWindow(_mainWindow);
-
-                    if (!mouseOverThis && !mouseOverMedia)
-                    {
-                        await FinishHideAsync();
-                        break;
-                    }
+                long deadline = Volatile.Read(ref _hideDeadlineTick);
+                if (ShouldCloseFlyout(Environment.TickCount64, deadline, mouseOverThis, mouseOverMedia))
+                {
+                    StartHideAnimation();
+                    break;
                 }
             }
         }
@@ -164,38 +186,42 @@ public partial class VolumeMixerWindow : MicaWindow
         {
             // do nothing
         }
+        finally
+        {
+            if (_cts.Token == token)
+                _stayAliveLoopRunning = false;
+        }
     }
 
     /// <summary>
     /// Hides the flyout immediately, without waiting for the stay duration.
     /// Used when the volume flyout is synced with the media flyout.
     /// </summary>
-    public async void HideFlyout()
+    public void HideFlyout()
     {
         if (_isHiding)
             return;
 
         _cts.Cancel();
-        _lastFlyoutTime = 0; // dismissed on purpose: don't let the show cooldown swallow the next trigger
-        await FinishHideAsync();
+        Volatile.Write(ref _hideDeadlineTick, 0);
+        StartHideAnimation();
     }
 
     /// <summary>
-    /// Plays the close animation, waits for it and hides the window.
-    /// Returns without hiding when the flyout was reopened while the animation was running.
+    /// Plays the unified whole-window layered fade-out and hides the window once alpha reaches 0.
+    /// Aborts hiding if the flyout was reopened mid-animation.
     /// </summary>
-    private async Task FinishHideAsync()
+    private void StartHideAnimation()
     {
-        _mainWindow.CloseAnimation(this);
         _isHiding = true;
-        await Task.Delay(MainWindow.getDuration());
+        _mainWindow.CloseAnimation(this, onCompleted: () =>
+        {
+            if (!_isHiding)
+                return;
 
-        if (!_isHiding)
-            return;
-
-        WindowHelper.SetVisibility(this, false);
-        ViewModel.IsExpanded = false;
-        _ = Task.Run(() => ShowVolumeOsd());
+            WindowHelper.SetVisibility(this, false);
+            ViewModel.IsExpanded = false;
+        });
     }
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -217,6 +243,7 @@ public partial class VolumeMixerWindow : MicaWindow
         _cts.Dispose();
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         ViewModel.SessionVolumeChanged -= OnSessionVolumeChanged;
+        ViewModel.MasterVolumeObserved -= OnMasterVolumeObserved;
         ViewModel.Dispose();
         base.OnClosed(e);
     }
@@ -347,6 +374,7 @@ public partial class VolumeMixerWindow : MicaWindow
             Top = targetTop;
             Width = _mainWindow.Width;
             SyncChevronAngleImmediate(ViewModel.IsExpanded);
+            WindowSlideAnimator.SyncBackdrop(this);
             _mainWindow.SyncDeviceSwitchFlyoutPosition();
         });
     }
@@ -383,10 +411,37 @@ public partial class VolumeMixerWindow : MicaWindow
             Duration = duration,
             EasingFunction = easing
         };
+        double targetTop = isTop ? Top : Top - heightDelta;
+        int resizeMs = msDuration > 0 ? (int)Math.Round(msDuration / 1.4) : 0;
+
+        Action? collapseCleanup = expand ? null : () =>
+        {
+            SessionsExpanded.Visibility = Visibility.Collapsed;
+            SessionsSeparator.Visibility = Visibility.Collapsed;
+        };
+
+        bool animatedWithDComp = false;
         Dispatcher.Invoke(() =>
         {
             ChevronRotation.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, chevronAnimation);
+
+            // Keep DComp backdrop and WPF height locked in a single GPU batch when available
+            if (WindowSlideAnimator.TryAnimateVerticalResize(this, Top, targetTop, currentHeight, targetHeight, resizeMs, () =>
+            {
+                BeginAnimation(TopProperty, null);
+                BeginAnimation(HeightProperty, null);
+                Top = targetTop;
+                Height = targetHeight;
+                collapseCleanup?.Invoke();
+                _mainWindow.SyncDeviceSwitchFlyoutPosition();
+            }))
+            {
+                animatedWithDComp = true;
+            }
         });
+
+        if (animatedWithDComp)
+            return;
 
         var heightAnimation = new DoubleAnimation
         {
@@ -396,12 +451,10 @@ public partial class VolumeMixerWindow : MicaWindow
             EasingFunction = easing
         };
 
-        // When at the top, the window grows downward so Top stays fixed.
-        // When at the bottom, the window grows upward so Top shifts up by heightDelta.
         var topAnimation = new DoubleAnimation
         {
             From = Top,
-            To = isTop ? Top : Top - heightDelta,
+            To = targetTop,
             Duration = duration,
             EasingFunction = easing
         };

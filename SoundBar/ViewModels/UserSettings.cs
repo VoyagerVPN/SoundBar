@@ -171,6 +171,13 @@ public partial class UserSettings : ObservableObject
     public partial int FlyoutAnimationEasingStyle { get; set; }
 
     /// <summary>
+    /// Flyout appearance/dismissal animation mode:
+    /// 0 = None (instant), 1 = Edge slide (live Acrylic with monitor bezel clip), 2 = Classic fade
+    /// </summary>
+    [ObservableProperty]
+    public partial int FlyoutAnimationMode { get; set; }
+
+    /// <summary>
     /// App theme. 0 for default, 1 for light, 2 for dark.
     /// </summary>
     [ObservableProperty]
@@ -241,13 +248,31 @@ public partial class UserSettings : ObservableObject
     public partial int MediaFlyoutBackgroundBlur { get; set; }
 
     /// <summary>
-    /// Enable acrylic blur effect on the flyout window
+    /// Enable acrylic blur effect on all flyout windows
     /// </summary>
     [ObservableProperty]
     public partial bool MediaFlyoutAcrylicWindowEnabled { get; set; }
 
     [ObservableProperty]
     public partial bool VolumeMixerAcrylicWindowEnabled { get; set; }
+
+    [XmlIgnore]
+    public bool IsFlyoutAnimationActive => FlyoutAnimationMode != 0;
+
+    [XmlIgnore]
+    public bool IsTrayIconVisible => !NIconHide;
+
+    [XmlIgnore]
+    public bool CanConfigureStaticTrayIconStyle => !NIconHide && !DynamicAudioTrayIcon;
+
+    [XmlIgnore]
+    public bool CanConfigurePanoWidgetPosition => PanoIntegrationEnabled && PanoShowInTaskbarWidget;
+
+    [XmlIgnore]
+    public bool CanConfigureVolumeMixerHighlight => VolumeControlEnabled && VolumeMixerEnabled;
+
+    [XmlIgnore]
+    public bool CanConfigureTaskbarWidgetControlsPosition => TaskbarWidgetEnabled && TaskbarWidgetControlsEnabled;
 
     /// <summary>
     /// User's preferred app language (e.g., "system" for system default)
@@ -549,6 +574,7 @@ public partial class UserSettings : ObservableObject
         SettingsWindowTop = double.NaN;
         SettingsWindowState = WindowState.Normal;
         FlyoutAnimationEasingStyle = 2;
+        FlyoutAnimationMode = 1;
         AppTheme = 0;
         MediaFlyoutEnabled = true;
         MediaFlyoutAlwaysDisplay = false;
@@ -656,6 +682,9 @@ public partial class UserSettings : ObservableObject
     /// </summary>
     internal void CompleteInitialization()
     {
+        // Keep legacy VolumeMixerAcrylicWindowEnabled synced with the unified Acrylic toggle
+        if (VolumeMixerAcrylicWindowEnabled != MediaFlyoutAcrylicWindowEnabled)
+            VolumeMixerAcrylicWindowEnabled = MediaFlyoutAcrylicWindowEnabled;
         _initializing = false;
     }
 
@@ -687,6 +716,26 @@ public partial class UserSettings : ObservableObject
         ThemeManager.UpdateTrayIcon();
     }
 
+    partial void OnNIconHideChanged(bool oldValue, bool newValue)
+    {
+        if (oldValue == newValue) return;
+        OnPropertyChanged(nameof(IsTrayIconVisible));
+        OnPropertyChanged(nameof(CanConfigureStaticTrayIconStyle));
+    }
+
+    partial void OnFlyoutAnimationModeChanged(int oldValue, int newValue)
+    {
+        if (oldValue == newValue) return;
+        OnPropertyChanged(nameof(IsFlyoutAnimationActive));
+    }
+
+    partial void OnMediaFlyoutAcrylicWindowEnabledChanged(bool oldValue, bool newValue)
+    {
+        if (oldValue == newValue || _initializing) return;
+        VolumeMixerAcrylicWindowEnabled = newValue;
+        WindowBlurHelper.RefreshStyleForAllWindows();
+    }
+
     partial void OnAcrylicBlurOpacityChanged(uint oldValue, uint newValue)
     {
         if (oldValue == newValue || _initializing) return;
@@ -695,7 +744,9 @@ public partial class UserSettings : ObservableObject
 
     partial void OnTaskbarWidgetEnabledChanged(bool oldValue, bool newValue)
     {
-        if (oldValue == newValue || _initializing) return;
+        if (oldValue == newValue) return;
+        OnPropertyChanged(nameof(CanConfigureTaskbarWidgetControlsPosition));
+        if (_initializing) return;
         UpdateTaskbar();
     }
 
@@ -750,7 +801,9 @@ public partial class UserSettings : ObservableObject
 
     partial void OnTaskbarWidgetControlsEnabledChanged(bool oldValue, bool newValue)
     {
-        if (oldValue == newValue || _initializing) return;
+        if (oldValue == newValue) return;
+        OnPropertyChanged(nameof(CanConfigureTaskbarWidgetControlsPosition));
+        if (_initializing) return;
         UpdateTaskbar();
     }
 
@@ -772,6 +825,14 @@ public partial class UserSettings : ObservableObject
     {
         if (oldValue == newValue || _initializing) return;
         UpdateTaskbar();
+    }
+
+    partial void OnVolumeFlyoutShortcutEnabledChanged(bool oldValue, bool newValue)
+    {
+        if (oldValue == newValue || _initializing) return;
+
+        if (Application.Current?.MainWindow is MainWindow mainWindow)
+            mainWindow.ReapplyVolumeFlyoutHotkey();
     }
 
     private void UpdateTaskbar()
@@ -832,10 +893,18 @@ public partial class UserSettings : ObservableObject
 
     partial void OnVolumeControlEnabledChanged(bool oldValue, bool newValue)
     {
-        if (newValue == true || oldValue == newValue || _initializing) return;
+        if (oldValue == newValue) return;
+        OnPropertyChanged(nameof(CanConfigureVolumeMixerHighlight));
+        if (newValue == true || _initializing) return;
 
         // re-enable native volume flyout
         VolumeMixerWindow.ShowVolumeOsd();
+    }
+
+    partial void OnVolumeMixerEnabledChanged(bool oldValue, bool newValue)
+    {
+        if (oldValue == newValue) return;
+        OnPropertyChanged(nameof(CanConfigureVolumeMixerHighlight));
     }
 
     // Dynamic Audio Tray Icon & Scroll Wheel Volume
@@ -856,7 +925,9 @@ public partial class UserSettings : ObservableObject
 
     partial void OnDynamicAudioTrayIconChanged(bool oldValue, bool newValue)
     {
-        if (oldValue == newValue || _initializing) return;
+        if (oldValue == newValue) return;
+        OnPropertyChanged(nameof(CanConfigureStaticTrayIconStyle));
+        if (_initializing) return;
         (Application.Current?.MainWindow as MainWindow)?.RefreshTrayAudioIndicator();
     }
 
@@ -891,13 +962,17 @@ public partial class UserSettings : ObservableObject
 
     partial void OnPanoIntegrationEnabledChanged(bool oldValue, bool newValue)
     {
-        if (oldValue == newValue || _initializing) return;
+        if (oldValue == newValue) return;
+        OnPropertyChanged(nameof(CanConfigurePanoWidgetPosition));
+        if (_initializing) return;
         (Application.Current?.MainWindow as MainWindow)?.OnPanoSettingsChanged();
     }
 
     partial void OnPanoShowInTaskbarWidgetChanged(bool oldValue, bool newValue)
     {
-        if (oldValue == newValue || _initializing) return;
+        if (oldValue == newValue) return;
+        OnPropertyChanged(nameof(CanConfigurePanoWidgetPosition));
+        if (_initializing) return;
         (Application.Current?.MainWindow as MainWindow)?.OnPanoSettingsChanged();
     }
 

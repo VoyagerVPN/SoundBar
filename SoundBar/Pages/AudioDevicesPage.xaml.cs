@@ -262,7 +262,7 @@ public partial class AudioDevicesPage : Page
                         _ => null
                     };
                     AudioSwitchService.SetDeviceIconOverride(device.Id, device.SystemName, chosen);
-                    (Application.Current?.MainWindow as MainWindow)?.RefreshTrayAudioIndicator();
+                    (Application.Current?.MainWindow as MainWindow)?.RefreshAudioEndpointDisplay();
                     RefreshUi();
                 };
 
@@ -285,7 +285,7 @@ public partial class AudioDevicesPage : Page
                 if (!string.Equals(nextAlias, device.CustomName, StringComparison.Ordinal))
                 {
                     AudioSwitchService.SetDeviceAlias(device.Id, device.SystemName, nextAlias);
-                    (Application.Current?.MainWindow as MainWindow)?.RefreshTrayAudioIndicator();
+                    (Application.Current?.MainWindow as MainWindow)?.RefreshAudioEndpointDisplay();
                     RefreshUi();
                 }
             }

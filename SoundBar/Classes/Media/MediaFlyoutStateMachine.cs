@@ -47,6 +47,15 @@ internal sealed record MediaFlyoutLayoutMetrics(
     bool ShowSeekbar,
     bool ShowSessionPicker);
 
+internal readonly record struct TaskbarRenderSignature(
+    string SessionId,
+    string Title,
+    string Artist,
+    MediaPlaybackState PlaybackState,
+    int ControlsMask,
+    int ThumbnailHash,
+    bool HasPlayerIcon);
+
 internal sealed record MediaFlyoutState(
     MediaFlyoutPhase Phase,
     IReadOnlyList<MediaSessionSnapshot> Sessions,
@@ -140,121 +149,148 @@ internal static class MediaFlyoutLayoutCalculator
 /// </summary>
 internal sealed class MediaFlyoutStateMachine
 {
+    private readonly object _syncLock = new();
     private readonly Dictionary<string, MediaPlaybackState> _previousPlaybackStates = new(StringComparer.OrdinalIgnoreCase);
     private MediaFlyoutPhase _phase = MediaFlyoutPhase.Hidden;
     private IReadOnlyList<MediaSessionSnapshot> _sessions = [];
     private string? _pinnedSessionId;
     private string? _systemFocusedSessionId;
     private MediaFlyoutLayoutConfig _layoutConfig;
+    private MediaFlyoutState _current;
 
     public MediaFlyoutStateMachine(MediaFlyoutLayoutConfig initialConfig)
     {
         _layoutConfig = initialConfig;
-        Current = BuildState(resetTimer: false, startOpen: false, startClose: false);
+        _current = BuildState(resetTimer: false, startOpen: false, startClose: false);
     }
 
-    public MediaFlyoutState Current { get; private set; }
+    public MediaFlyoutState Current
+    {
+        get
+        {
+            lock (_syncLock)
+                return _current;
+        }
+    }
 
     public MediaFlyoutState UpdateLayoutConfig(MediaFlyoutLayoutConfig config)
     {
-        _layoutConfig = config;
-        Current = BuildState(resetTimer: false, startOpen: false, startClose: false);
-        return Current;
+        lock (_syncLock)
+        {
+            _layoutConfig = config;
+            _current = BuildState(resetTimer: false, startOpen: false, startClose: false);
+            return _current;
+        }
     }
 
     public MediaFlyoutState OnSessionsUpdated(
         IReadOnlyList<MediaSessionSnapshot> sessions,
         string? systemFocusedSessionId)
     {
-        _sessions = sessions;
-        _systemFocusedSessionId = systemFocusedSessionId;
-
-        // If a different session *newly transitioned* into Playing, automatically follow it.
-        // If no session newly started Playing, preserve the user's manual pin as long as it still exists.
-        foreach (var session in sessions)
+        lock (_syncLock)
         {
-            _previousPlaybackStates.TryGetValue(session.Id, out var prevState);
-            if (session.PlaybackState == MediaPlaybackState.Playing && prevState != MediaPlaybackState.Playing)
+            _sessions = sessions;
+            _systemFocusedSessionId = systemFocusedSessionId;
+
+            // If a different session *newly transitioned* into Playing, automatically follow it.
+            // If no session newly started Playing, preserve the user's manual pin as long as it still exists.
+            foreach (var session in sessions)
             {
-                if (!string.IsNullOrEmpty(_pinnedSessionId)
-                    && !string.Equals(_pinnedSessionId, session.Id, StringComparison.OrdinalIgnoreCase))
+                _previousPlaybackStates.TryGetValue(session.Id, out var prevState);
+                if (session.PlaybackState == MediaPlaybackState.Playing && prevState != MediaPlaybackState.Playing)
                 {
-                    _pinnedSessionId = null;
+                    if (!string.IsNullOrEmpty(_pinnedSessionId)
+                        && !string.Equals(_pinnedSessionId, session.Id, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _pinnedSessionId = null;
+                    }
                 }
             }
+
+            _previousPlaybackStates.Clear();
+            foreach (var session in sessions)
+                _previousPlaybackStates[session.Id] = session.PlaybackState;
+
+            if (!string.IsNullOrEmpty(_pinnedSessionId)
+                && !sessions.Any(s => string.Equals(s.Id, _pinnedSessionId, StringComparison.OrdinalIgnoreCase)))
+            {
+                _pinnedSessionId = null;
+            }
+
+            _current = BuildState(resetTimer: false, startOpen: false, startClose: false);
+            return _current;
         }
-
-        _previousPlaybackStates.Clear();
-        foreach (var session in sessions)
-            _previousPlaybackStates[session.Id] = session.PlaybackState;
-
-        if (!string.IsNullOrEmpty(_pinnedSessionId)
-            && !sessions.Any(s => string.Equals(s.Id, _pinnedSessionId, StringComparison.OrdinalIgnoreCase)))
-        {
-            _pinnedSessionId = null;
-        }
-
-        Current = BuildState(resetTimer: false, startOpen: false, startClose: false);
-        return Current;
     }
 
     public MediaFlyoutState OnUserSelectedSession(string sessionId)
     {
-        if (string.IsNullOrWhiteSpace(sessionId))
+        lock (_syncLock)
         {
-            _pinnedSessionId = null;
-        }
-        else if (_sessions.Any(s => string.Equals(s.Id, sessionId, StringComparison.OrdinalIgnoreCase)))
-        {
-            _pinnedSessionId = sessionId;
-        }
+            if (string.IsNullOrWhiteSpace(sessionId))
+            {
+                _pinnedSessionId = null;
+            }
+            else if (_sessions.Any(s => string.Equals(s.Id, sessionId, StringComparison.OrdinalIgnoreCase)))
+            {
+                _pinnedSessionId = sessionId;
+            }
 
-        bool keepOpen = _phase == MediaFlyoutPhase.Visible;
-        Current = BuildState(resetTimer: keepOpen, startOpen: false, startClose: false);
-        return Current;
+            bool keepOpen = _phase == MediaFlyoutPhase.Visible;
+            _current = BuildState(resetTimer: keepOpen, startOpen: false, startClose: false);
+            return _current;
+        }
     }
 
     public MediaFlyoutState OnShowRequested(bool toggleMode)
     {
-        if (_sessions.Count == 0)
+        lock (_syncLock)
         {
-            Current = BuildState(resetTimer: false, startOpen: false, startClose: false);
-            return Current;
-        }
+            if (_sessions.Count == 0)
+            {
+                _current = BuildState(resetTimer: false, startOpen: false, startClose: false);
+                return _current;
+            }
 
-        if (toggleMode && _phase == MediaFlyoutPhase.Visible)
-        {
-            _phase = MediaFlyoutPhase.Hiding;
-            Current = BuildState(resetTimer: false, startOpen: false, startClose: true);
-            return Current;
-        }
+            if (toggleMode && _phase == MediaFlyoutPhase.Visible)
+            {
+                _phase = MediaFlyoutPhase.Hiding;
+                _current = BuildState(resetTimer: false, startOpen: false, startClose: true);
+                return _current;
+            }
 
-        bool wasHiddenOrHiding = _phase != MediaFlyoutPhase.Visible;
-        _phase = MediaFlyoutPhase.Visible;
-        Current = BuildState(resetTimer: true, startOpen: wasHiddenOrHiding, startClose: false);
-        return Current;
+            bool wasHiddenOrHiding = _phase != MediaFlyoutPhase.Visible;
+            _phase = MediaFlyoutPhase.Visible;
+            _current = BuildState(resetTimer: true, startOpen: wasHiddenOrHiding, startClose: false);
+            return _current;
+        }
     }
 
     public MediaFlyoutState OnHideRequested()
     {
-        if (_phase != MediaFlyoutPhase.Visible)
+        lock (_syncLock)
         {
-            Current = BuildState(resetTimer: false, startOpen: false, startClose: false);
-            return Current;
-        }
+            if (_phase != MediaFlyoutPhase.Visible)
+            {
+                _current = BuildState(resetTimer: false, startOpen: false, startClose: false);
+                return _current;
+            }
 
-        _phase = MediaFlyoutPhase.Hiding;
-        Current = BuildState(resetTimer: false, startOpen: false, startClose: true);
-        return Current;
+            _phase = MediaFlyoutPhase.Hiding;
+            _current = BuildState(resetTimer: false, startOpen: false, startClose: true);
+            return _current;
+        }
     }
 
     public MediaFlyoutState OnHideAnimationCompleted()
     {
-        if (_phase == MediaFlyoutPhase.Hiding)
-            _phase = MediaFlyoutPhase.Hidden;
+        lock (_syncLock)
+        {
+            if (_phase == MediaFlyoutPhase.Hiding)
+                _phase = MediaFlyoutPhase.Hidden;
 
-        Current = BuildState(resetTimer: false, startOpen: false, startClose: false);
-        return Current;
+            _current = BuildState(resetTimer: false, startOpen: false, startClose: false);
+            return _current;
+        }
     }
 
     private MediaFlyoutState BuildState(bool resetTimer, bool startOpen, bool startClose)
@@ -290,15 +326,18 @@ internal sealed class MediaFlyoutStateMachine
                 return pinned;
         }
 
-        if (!string.IsNullOrEmpty(_systemFocusedSessionId))
-        {
-            var focused = _sessions.FirstOrDefault(s =>
-                string.Equals(s.Id, _systemFocusedSessionId, StringComparison.OrdinalIgnoreCase));
-            if (focused != null)
-                return focused;
-        }
+        MediaSessionSnapshot? focused = !string.IsNullOrEmpty(_systemFocusedSessionId)
+            ? _sessions.FirstOrDefault(s =>
+                string.Equals(s.Id, _systemFocusedSessionId, StringComparison.OrdinalIgnoreCase))
+            : null;
+
+        if (focused is { PlaybackState: MediaPlaybackState.Playing })
+            return focused;
 
         var playing = _sessions.FirstOrDefault(s => s.PlaybackState == MediaPlaybackState.Playing);
-        return playing ?? _sessions[0];
+        if (playing != null)
+            return playing;
+
+        return focused ?? _sessions[0];
     }
 }

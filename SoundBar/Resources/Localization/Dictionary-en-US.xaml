@@ -19,7 +19,7 @@
     <System:String x:Key="BackgroundBlurOption4" xml:space="preserve"> Style 3 (Blur)</System:String>
     <System:String x:Key="BackgroundBlurTitle">Background Blur</System:String>
     <System:String x:Key="AcrylicWindowTitle">Acrylic Flyouts</System:String>
-    <System:String x:Key="AcrylicWindowDescription">Apply transparent acrylic blur effect to the flyouts</System:String>
+    <System:String x:Key="AcrylicWindowDescription">Apply translucent acrylic blur effect to all flyout windows</System:String>
     <System:String x:Key="CompactLayoutTitle">Compact Layout</System:String>
     <System:String x:Key="CompactLayoutDescription" xml:space="preserve">Slimmer and less intrusive layout
 hides repeat, shuffle and player info</System:String>
@@ -123,6 +123,11 @@ hides repeat, shuffle and player info</System:String>
     <System:String x:Key="AnimationDurationScaleDescription">Faster or slower flyout animation speed (default: 1x)</System:String>
     <System:String x:Key="AnimationSpeedOff">Off</System:String>
     <System:String x:Key="AnimationEasingStyleTitle">Animation Easing Style</System:String>
+    <System:String x:Key="AnimationModeTitle">Flyout Animation Mode</System:String>
+    <System:String x:Key="AnimationModeDescription">Choose how flyouts appear and disappear on screen</System:String>
+    <System:String x:Key="AnimationModeNone">None (instant)</System:String>
+    <System:String x:Key="AnimationModeEdgeSlide">Slide from screen edge</System:String>
+    <System:String x:Key="AnimationModeClassicFade">Classic fade</System:String>
     <System:String x:Key="AnimationEasingStyleDescription">(default: Quadratic)</System:String>
     <System:String x:Key="EasingLinear" xml:space="preserve"> Linear</System:String>
     <System:String x:Key="EasingSine" xml:space="preserve"> Sine</System:String>
@@ -237,6 +242,7 @@ hides repeat, shuffle and player info</System:String>
     <System:String x:Key="AudioSwitch_ActiveBadge">Active</System:String>
     <System:String x:Key="AudioSwitch_SwitchNow">Use</System:String>
     <System:String x:Key="AudioSwitch_PlaybackFlyoutTitle">Playback Device</System:String>
+    <System:String x:Key="SecondaryVolume_InactiveBadge">Not active</System:String>
     <System:String x:Key="AudioSwitch_RecordingFlyoutTitle">Recording Device</System:String>
     <System:String x:Key="PanoIntegrationTitle">Pano Scrobbler</System:String>
     <System:String x:Key="PanoIntegrationHeader">Pano Scrobbler Integration</System:String>
@@ -269,4 +275,20 @@ hides repeat, shuffle and player info</System:String>
     <System:String x:Key="PanoStatusRecentOutOfMemory">Pano recently stopped because it ran out of memory</System:String>
     <System:String x:Key="PanoLaunchFailed">Pano Scrobbler could not be started</System:String>
     <System:String x:Key="PanoLaunchErrorTitle">Pano Scrobbler</System:String>
+    <System:String x:Key="AppearanceNavTitle">Appearance</System:String>
+    <System:String x:Key="AppearancePageTitle">Appearance &amp; Animations</System:String>
+    <System:String x:Key="AppearancePageDescription">Theme, acrylic translucency, animations, and target display for flyout windows.</System:String>
+    <System:String x:Key="AppearanceHomeSubtitle">Theme, acrylic &amp; animations</System:String>
+    <System:String x:Key="AppearanceThemeSectionTitle">Theme &amp; Colors</System:String>
+    <System:String x:Key="AppearanceFlyoutsSectionTitle">Flyouts &amp; Acrylic</System:String>
+    <System:String x:Key="LayoutSectionTitle">Layout &amp; Position</System:String>
+    <System:String x:Key="ControlsContentSectionTitle">Appearance &amp; Elements</System:String>
+    <System:String x:Key="BehaviorSectionTitle">Behavior</System:String>
+    <System:String x:Key="PlacementSectionTitle">Placement &amp; Padding</System:String>
+    <System:String x:Key="CompatibilitySectionTitle">Compatibility</System:String>
+    <System:String x:Key="GeneralSectionTitle">General</System:String>
+    <System:String x:Key="SystemAndTrayTitle">System &amp; Tray</System:String>
+    <System:String x:Key="TaskbarWidgetSeekbarModeNone">None</System:String>
+    <System:String x:Key="TaskbarWidgetSeekbarModeBottomLine">Bottom Line</System:String>
+    <System:String x:Key="TaskbarWidgetSeekbarModeCoverProgress">Cover Progress</System:String>
 </ResourceDictionary>

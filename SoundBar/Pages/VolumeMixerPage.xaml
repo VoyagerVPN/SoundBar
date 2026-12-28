@@ -4,9 +4,7 @@
       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
       xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-      xmlns:controls="clr-namespace:MicaWPF.Controls;assembly=MicaWPF"
       xmlns:viewModels="clr-namespace:FluentFlyoutWPF.ViewModels"
-      xmlns:converters="clr-namespace:FluentFlyoutWPF.Classes.Converters"
       mc:Ignorable="d"
       d:DesignHeight="800" d:DesignWidth="800"
       Title="VolumeFlyoutPage"
@@ -14,53 +12,29 @@
       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
       d:Background="White">
 
-    <Page.Resources>
-        <converters:BoolToVisibleCollapsedConverter x:Key="BoolToCollapsedVisibleConverter" TrueValue="Collapsed" FalseValue="Visible" />
-        <converters:BoolToFullHalfOpacityConverter x:Key="BoolToFullHalfOpacityConverter" />
-    </Page.Resources>
-
     <StackPanel MaxWidth="1000" Margin="16">
         <TextBlock Text="{DynamicResource VolumeFlyoutTitle}" FontSize="24" FontWeight="SemiBold" FontFamily="Segoe UI Variable" Margin="0,0,0,20" />
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,20">
-                <TextBlock FontSize="14" FontWeight="Regular" HorizontalAlignment="Stretch" Opacity="0.75" MaxWidth="650" TextWrapping="WrapWithOverflow"
-                           Text="{DynamicResource VolumeFlyoutDescription}" />
-            </StackPanel>
-        </Grid>
+        <TextBlock FontSize="14" FontWeight="Regular" HorizontalAlignment="Left" Opacity="0.75" MaxWidth="680" TextWrapping="WrapWithOverflow" Margin="0,0,0,20"
+                   Text="{DynamicResource VolumeFlyoutDescription}" />
 
-        <StackPanel>
-            <ui:CardControl x:Name="EnableVolumeFlyoutTitleCard" Tag="Indexable" Icon="{ui:SymbolIcon Symbol=Speaker224}" Margin="0,0,0,24">
-                <ui:CardControl.Header>
-                    <StackPanel Orientation="Vertical">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{DynamicResource EnableVolumeFlyoutTitle}" FontSize="14" FontWeight="Regular" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <TextBlock Text="{DynamicResource EnableVolumeFlyoutDescription}" FontSize="12" Opacity="0.5" />
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch IsChecked="{Binding VolumeControlEnabled, Mode=TwoWay}" />
-            </ui:CardControl>
+        <ui:CardControl x:Name="EnableVolumeFlyoutTitleCard" Tag="Indexable" Icon="{ui:SymbolIcon Symbol=Speaker224}" Margin="0,0,0,20">
+            <ui:CardControl.Header>
+                <StackPanel Orientation="Vertical">
+                    <TextBlock Text="{DynamicResource EnableVolumeFlyoutTitle}" FontSize="14" FontWeight="Regular" VerticalAlignment="Center" />
+                    <TextBlock Text="{DynamicResource EnableVolumeFlyoutDescription}" FontSize="12" Opacity="0.5" />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <ui:ToggleSwitch IsChecked="{Binding VolumeControlEnabled, Mode=TwoWay}" />
+        </ui:CardControl>
 
+        <StackPanel IsEnabled="{Binding VolumeControlEnabled}"
+                    Opacity="{Binding VolumeControlEnabled, Converter={StaticResource BoolToFullHalfOpacityConverter}}">
+
+            <TextBlock Text="{DynamicResource LayoutSectionTitle}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6" />
             <ui:CardControl x:Name="VolumeFlyoutShortcutTitleCard" Tag="Indexable" Icon="{ui:SymbolIcon Symbol=Keyboard24}" Margin="0,0,0,3">
                 <ui:CardControl.Header>
                     <StackPanel Orientation="Vertical">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{DynamicResource VolumeFlyoutShortcutTitle}" FontSize="14" FontWeight="Regular" VerticalAlignment="Center" />
-                        </StackPanel>
+                        <TextBlock Text="{DynamicResource VolumeFlyoutShortcutTitle}" FontSize="14" FontWeight="Regular" VerticalAlignment="Center" />
                         <TextBlock Text="{DynamicResource VolumeFlyoutShortcutDescription}" FontSize="12" Opacity="0.5" />
                     </StackPanel>
                 </ui:CardControl.Header>
@@ -79,7 +53,7 @@
                 <ui:ToggleSwitch IsChecked="{Binding VolumeControlAboveMediaFlyout, Mode=TwoWay}" />
             </ui:CardControl>
 
-            <ui:CardControl x:Name="VolumeFlyoutStayDurationTitleCard" Tag="Indexable" Grid.Row="3" Icon="{ui:SymbolIcon Timer24}" Margin="0,0,0,12">
+            <ui:CardControl x:Name="VolumeFlyoutStayDurationTitleCard" Tag="Indexable" Icon="{ui:SymbolIcon Timer24}" Margin="0,0,0,16">
                 <ui:CardControl.Header>
                     <StackPanel Orientation="Vertical">
                         <TextBlock Text="{DynamicResource VolumeFlyoutStayDurationTitle}" FontSize="14" FontWeight="Regular" VerticalAlignment="Center" />
@@ -92,7 +66,7 @@
                 </StackPanel>
             </ui:CardControl>
 
-            <TextBlock Text="{DynamicResource VolumeMixerSectionTitle}" FontSize="14" FontWeight="SemiBold" Margin="0,12,0,6" />
+            <TextBlock Text="{DynamicResource VolumeMixerSectionTitle}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6" />
             <ui:CardControl x:Name="EnableVolumeMixerTitleCard" Tag="Indexable" Icon="{ui:SymbolIcon SpeakerSettings24}" Margin="0,0,0,3">
                 <ui:CardControl.Header>
                     <StackPanel Orientation="Vertical">
@@ -102,8 +76,10 @@
                 </ui:CardControl.Header>
                 <ui:ToggleSwitch IsChecked="{Binding VolumeMixerEnabled, Mode=TwoWay}" />
             </ui:CardControl>
-            
-            <ui:CardControl x:Name="VolumeMixerHighlightTitleCard" Icon="{ui:SymbolIcon Highlight24}" Margin="0,0,0,36">
+
+            <ui:CardControl x:Name="VolumeMixerHighlightTitleCard" Icon="{ui:SymbolIcon Highlight24}" Margin="0,0,0,36"
+                            IsEnabled="{Binding CanConfigureVolumeMixerHighlight}"
+                            Opacity="{Binding VolumeMixerEnabled, Converter={StaticResource BoolToFullHalfOpacityConverter}}">
                 <ui:CardControl.Header>
                     <StackPanel Orientation="Vertical">
                         <TextBlock Text="{DynamicResource VolumeMixerHighlightTitle}" FontSize="14" FontWeight="Regular" VerticalAlignment="Center" />
